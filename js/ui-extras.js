@@ -625,7 +625,10 @@ export class ExtraUI {
   routeNote() {
     const key = geminiKey();
     if (!key) return '';
-    if (route.which === 'gemini') return 'From Gemini, with your key.';
+    if (route.which === 'gemini') {
+      if (route.moved && route.model) return `From Gemini, with your key (it answered as ${route.model}: Google has moved the model we used to ask for).`;
+      return 'From Gemini, with your key.';
+    }
     if (route.why === 'key') return 'Your key was refused, so this came from the free service. Save it again in Settings to test it.';
     if (route.why === 'quota') return 'Your key is over its limit just now, so this came from the free service.';
     if (route.which) return 'Your key was not used, so this came from the free service.';

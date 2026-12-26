@@ -118,8 +118,13 @@ export function setGeminiKey(key) {
   return geminiKey();
 }
 
-// (the model names Google has used for the free tier; the first that answers is the one that works today)
-const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+// The model names, in the order we ask for them, and the only place they are written: the key test and the
+// translation both read this list, so they can never drift apart.
+// From Google's own models page, read 27 December 2026: gemini-2.5-flash is deprecated (it routes to
+// gemini-3.5-flash-lite), 2.0 is shut down, 1.5 is gone; for new work Google points at 3.5 Flash-Lite and Helium,
+// and gemini-flash-latest is the alias that follows whatever Flash is current. The first that answers is used; a 404
+// on a name means Google has moved it, so we try the next rather than stop translating.
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-flash-latest', 'gemini-3.8-flash'];
 
 // A key Google has refused is not asked again in this session: one wrong key would otherwise cost three refused
 // requests before every single block, which is the difference between a page in ten seconds and a page in a minute.
@@ -127,7 +132,7 @@ let refusedKey = '';
 
 // What answered the last translation, and when nothing did, why not: the sheet says it in one line instead of leaving
 // her to guess whether her key was used. which: 'gemini' | 'google' | 'mymemory' | '' ; why: 'key' | 'quota' | 'model' | 'net'
-export const route = { which: '', why: '', at: 0 };
+export const route = { which: '', why: '', at: 0, model: '', moved: false };
 
 // A translation she started herself goes first. The whole-book run waits while one of these is in flight.
 let mine = 0;
@@ -228,7 +233,11 @@ async function geminiTranslate(text, to, { before = '', after = '', terms = null
       const body = await res.json();
       const parts = (body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts) || [];
       const out = parts.map((p) => p.text || '').join('').trim();
-      if (out) return out;
+      if (out) {
+        route.model = model;
+        route.moved = model !== MODELS[0]; // (a later name answered: Google has moved the one before it)
+        return out;
+      }
     } catch {}
   }
   return null;

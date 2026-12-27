@@ -2688,3 +2688,11 @@ body[data-mode='reading'] #empty {
   overflow: hidden;
   margin-top: 2px;
 }
+
+.rows.notes .day-head {
+  display: block;
+  padding: 12px 0 4px;
+  font: 500 12px/1.2 var(--ui);
+  color: var(--text2);
+  letter-spacing: 0.02em;
+}

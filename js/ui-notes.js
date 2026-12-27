@@ -7,12 +7,21 @@ import { $, esc } from './ui-common.js';
 import * as voice from './voice.js';
 import { inkSettings } from './ink.js';
 import * as hand from './hand.js';
+import { letterAt, wordAt, boxes } from './text.js';
 
 const newId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const mmss = (ms) => {
   const secs = Math.max(0, Math.round((ms || 0) / 1000));
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 };
+
+/** A passage as it reads, not as the page stores it: RTL text is kept in visual order and is turned back here. */
+function logical(str) {
+  const t = String(str || '');
+  if (!/[\u0591-\u07FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(t)) return t.normalize('NFKC');
+  return [...t.normalize('NFKC')].reverse().join('');
+}
+
 const PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9.2 6v12M14.8 6v12"/></svg>';
 /** The recordings a note carries: several now, one on notes written before that. */
 const voiceIdsOf = (n) => (n && (n.voiceIds || (n.voiceId ? [n.voiceId] : []))) || [];
@@ -69,7 +78,7 @@ export class NotesUI {
         <div class="note-margin">
           <label class="margin-pick"><input type="checkbox" id="note-hand"><span>Write it on the page, in a hand</span></label>
           <div class="margin-where" id="note-where" role="group" aria-label="Where it goes" hidden>
-            <button type="button" data-where="right">Right margin</button><button type="button" data-where="left">Left margin</button><button type="button" data-where="free">Tap the page</button>
+            <button type="button" data-where="free">Beside the line</button><button type="button" data-where="right">Right margin</button><button type="button" data-where="left">Left margin</button>
           </div>
           <div class="margin-size" id="note-size" role="group" aria-label="How large" hidden>
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
@@ -122,8 +131,8 @@ export class NotesUI {
     const sizeRow = $('note-size');
     const whereRow = $('note-where');
     if (handBox && sizeRow) {
-      this.handSize = 'm';
-      this.handWhere = 'right';
+      this.handSize = 's';
+      this.handWhere = 'free';
       handBox.addEventListener('change', () => {
         sizeRow.hidden = !handBox.checked;
         whereRow.hidden = !handBox.checked;
@@ -445,7 +454,8 @@ export class NotesUI {
     if (!d) return;
     this.spotFor = { ...d, text: $('note-text').value, handC: this.handC || d.handC, handPointer: this.handPointer };
     this.noteSheet.hidden = true;
-    this.toast('Tap the page where the writing should start', 4000);
+    this.selStart = null;
+    this.toast('Tap the first word, then the last word, of what the note is about', 4200);
     this.app.reader.spotPicking = true;
     // (the page's words are read only when something asks: ask now, so the spot can be fitted round them the moment she taps)
     if (this.app.reader.text && this.app.reader.text.words) this.app.reader.text.words(d.page);
@@ -459,6 +469,40 @@ export class NotesUI {
     if (!hit || !hit.page) {
       this.toast('Tap on the page itself', 2200);
       return true;
+    }
+    // The words under her finger, so the note is attached to exactly what she pointed at: the first tap marks the start of
+    // the passage, the second its end, and one word tapped twice is that word. Any length works — a word, a phrase, a
+    // whole line — because what is kept is the range of letters, not a rectangle.
+    const t = r.text && r.text.words ? r.text.words(hit.page) : null;
+    const at = t ? letterAt(t, hit.u, hit.v, 0.5) : null;
+    const word = at ? wordAt(t, at.i) || [at.i, at.i + 1] : null;
+    if (word) {
+      if (!this.selStart || this.selStart.page !== hit.page) {
+        this.selStart = { page: hit.page, a: word[0], b: word[1] };
+        this.toast('Now tap the last word of the passage, or the same word again', 4000);
+        return true;
+      }
+      const a = Math.min(this.selStart.a, word[0]);
+      const b = Math.max(this.selStart.b, word[1]);
+      const bs = boxes(t, a, b);
+      this.selStart = null;
+      if (bs.length) {
+        const box = {
+          x0: Math.min(...bs.map((q) => q.x0)),
+          x1: Math.max(...bs.map((q) => q.x1)),
+          y0: Math.min(...bs.map((q) => q.y0)),
+          y1: Math.max(...bs.map((q) => q.y1)),
+        };
+        const quote = logical(t.str.slice(a, b).replace(/\s+/g, ' ').trim());
+        const lines = t.lines ? t.lines.map((l) => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 })) : null;
+        const note = { ...this.spotFor, page: hit.page, quote: quote || this.spotFor.quote, hand: true, handWhere: 'free',
+          handU: hit.u, handV: hit.v, handC: this.handC || this.spotFor.handC, handPointer: true,
+          handSel: { from: a, to: b, box, quote }, handLines: lines };
+        this.spotFor = null;
+        r.spotPicking = false;
+        this.openNote(note);
+        return true;
+      }
     }
     // (the colour and the pointer as they stand now: she may have picked them after choosing the spot)
     const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v, handC: this.handC || this.spotFor.handC, handPointer: this.handPointer == null ? true : this.handPointer };
@@ -475,7 +519,7 @@ export class NotesUI {
       this.toast('Open a book first', 2200);
       return;
     }
-    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true, handWhere: 'right' });
+    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true, handWhere: 'free' });
   }
 
   openNote(draft = {}) {
@@ -492,11 +536,13 @@ export class NotesUI {
       voiceId: draft.voiceId,
       voiceIds: draft.voiceIds,
       hand: !!draft.hand,
-      handSize: draft.handSize || 'm',
+      handSize: draft.handSize || 's',
       handC: draft.handC,
-      handWhere: draft.handWhere || 'right',
+      handWhere: draft.handWhere || 'free',
       handU: draft.handU,
       handV: draft.handV,
+      handSel: draft.handSel,
+      handLines: draft.handLines,
     };
     if (!d.bookId) {
       this.toast('Open a book first', 2200);
@@ -530,8 +576,8 @@ export class NotesUI {
       box.checked = !!d.hand;
       $('note-size').hidden = !d.hand;
       $('note-where').hidden = !d.hand;
-      this.handSize = d.handSize || 'm';
-      this.handWhere = d.handWhere || 'right';
+      this.handSize = d.handSize || 's';
+      this.handWhere = d.handWhere || 'free';
       this.handC = d.handC ? d.handC.slice() : this.handC || null;
       this.handPointer = d.id ? (d.handWhere === 'free' ? !!d.handPointer : null) : this.handPointer == null ? null : !!this.handPointer;
       if ($('note-ink')) {
@@ -722,6 +768,15 @@ export class NotesUI {
     if (!r || !r.isOpen || !r.meta || !r.ink) return;
     const list = await this.writtenNotes(r.meta.id);
     await hand.ready().catch(() => {});
+    // a note that points at selected words carries the page's lines with it, so the writing can be kept off the words
+    // beside it: the same lines the highlighter follows, read from the page's own text layer
+    for (const n of list) {
+      if (!n || !n.handSel || !r.text || !r.text.words) continue;
+      try {
+        const t = r.text.words(n.page);
+        if (t && t.lines && t.lines.length) n.handLines = t.lines.map((l) => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 }));
+      } catch {}
+    }
     if (!r.isOpen || !r.ink) return;
     r.ink.setHand(hand.handStrokes(list));
   }

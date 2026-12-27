@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import * as store from './store.js';
+import { drawHand } from './hand.js';
 
 // ------------------------------------------------------------------ inks & settings
 export const PEN_COLORS = [
@@ -202,6 +203,7 @@ export class InkLayer {
     this.bookId = bookId;
     this.aspect = pageAspect; // width / height of the page box
     this.marks = new Map(); // page → strokes[]
+    this.hand = new Map(); // page → the strokes her margin notes draw as (ui-notes.js sets them: they are hers, not the page's)
     this.layers = new Map(); // page → { canvas, ctx, base, bctx, tex, dirty, baseDirty }; base: the marks without the one being written
     this.fine = new Set(); // the pages drawn finer
     this.finds = new Map(); // page → what a search found there: [{ x0, x1, y0, y1, on }] (words.js)
@@ -228,9 +230,31 @@ export class InkLayer {
     return [...this.marks.keys()].filter((p) => this.marks.get(p).length).sort((a, b) => a - b);
   }
 
+  /** Everything drawn on a page: what she wrote by hand, and what her margin notes write themselves. */
+  strokesOn(page) {
+    const wrote = this.marks.get(page);
+    const notes = this.hand.get(page);
+    if (!notes || !notes.length) return wrote || [];
+    return (wrote || []).concat(notes);
+  }
+
+  /**
+   * The handwriting her margin notes draw as. Kept apart from `marks` on purpose: a stroke is hers and is undone and
+   * erased with the page, while a margin note is a note — it goes when the note goes, not when the eraser passes over it.
+   */
+  setHand(map) {
+    const was = this.hand;
+    this.hand = map || new Map();
+    const key = (list) => (list || []).map((s) => `${s.note}|${s.text}|${s.v}|${s.w}`).join('~');
+    for (const page of new Set([...was.keys(), ...this.hand.keys()])) {
+      if (key(was.get(page)) === key(this.hand.get(page))) continue;
+      this.invalidate(page);
+    }
+  }
+
   /** Overlay texture for a page, or null when the page has no ink. */
   texture(page) {
-    const strokes = this.marks.get(page);
+    const strokes = this.strokesOn(page);
     const live = this.live && this.live.page === page;
     if ((!strokes || !strokes.length) && !live && !this.finds.has(page) && !(this.over && this.over.page === page)) {
       const l = this.layers.get(page);
@@ -412,7 +436,7 @@ export class InkLayer {
     const all = (x) => {
       x.clearRect(0, 0, W, H);
       drawFinds(x, this.finds.get(page), W, H);
-      for (const s of this.marks.get(page) || []) drawStroke(x, s, W, H);
+      for (const s of this.strokesOn(page)) drawStroke(x, s, W, H);
     };
     if (l.base) {
       if (l.baseDirty) all(l.bctx);
@@ -962,6 +986,7 @@ export function strokePolygons(s, W, H) {
 
 /** Draw a stroke into a 2D context. `clip` ({ x, y, w, h }): only this part is wanted (a pencil draws less). */
 export function drawStroke(ctx, s, W, H, clip = null) {
+  if (s.tool === 'hand') return drawHand(ctx, s, W, H); // (her typed note, written in the margin: hand.js)
   const look = strokeLook(s);
   if (!s.pts || s.pts.length < 2) return;
   if (look.kind === 'pencil') return drawGraphite(ctx, s, look, W, H, clip);

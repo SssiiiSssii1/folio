@@ -89,60 +89,78 @@ function wrap(text, maxW, ctx) {
   return out;
 }
 
-const plans = new Map(); // the same note on the same page shape is worked out once
+const plans = new Map(); // the same note in the same place on the same page shape is worked out once
 
 /**
- * How a note lies in the margin, worked out at a page CANON wide and 1/aspect tall: the lines, the em, the line height,
- * how many lines fit in a column, and how tall the whole thing is. Everything here is a fraction of the page, so the same
- * plan draws the same writing at any size.
+ * How a note lies, worked out at a page CANON wide and 1/aspect tall, as fractions of the page.
+ *   where 'right'  down the right margin, turned a quarter (the page tilted the other way to read it)
+ *   where 'left'   up the left margin, turned the other quarter, so it reads the right way up for that margin
+ *   where 'free'   flat, from the spot she tapped, wrapped to a column that fits on the page
+ * → { em, lineH, lines, perCol, blockW, blockH, clipped }, all lengths as fractions of the page's width/height.
  */
-export function plan(note, aspect) {
-  const size = HAND_SIZES[note && note.handSize] || HAND_SIZES.m;
+export function plan(stroke, aspect) {
+  const size = HAND_SIZES[stroke && stroke.handSize] || (typeof stroke.w === 'number' ? stroke.w : HAND_SIZES.m) || HAND_SIZES.m;
   const a = aspect > 0 ? aspect : 0.72;
-  const key = `${(note && note.text) || ''}|${size}|${a.toFixed(4)}`;
+  const where = (stroke && stroke.where) || 'right';
+  const text = String((stroke && stroke.text) || '');
+  const key = `${text}|${size}|${a.toFixed(4)}|${where}|${(stroke.u ?? 0).toFixed(3)}`;
   const had = plans.get(key);
   if (had) return had;
 
+  const Wc = CANON;
   const Hc = CANON / a;
-  const padTop = HAND_TOP * Hc;
-  const runLen = Math.max(CANON * 0.4, Hc - 2 * padTop);
-  const text = String((note && note.text) || '');
   const ctx = measurer();
+  const padTop = HAND_TOP * Hc;
   let em = size * CANON;
   let lines = [];
   let lineH = em * LINE;
   let perCol = 1;
   let maxCols = 1;
-  // a note too long for the margin is written a little smaller before any of it is left out
+  let runLen = Hc - 2 * padTop;
+  if (where === 'free') {
+    const u = stroke.u == null ? 0.2 : stroke.u;
+    runLen = Math.max(CANON * 0.22, Math.min(0.46 * Wc, (0.985 - u) * Wc));
+    maxCols = 1;
+  }
   for (let k = 0; k < 6; k++) {
     lineH = em * LINE;
-    perCol = Math.max(1, Math.floor(runLen / lineH));
-    maxCols = Math.max(1, Math.floor((HAND_BAND * CANON) / lineH));
+    if (where === 'free') {
+      perCol = Math.max(1, Math.floor((Hc * 0.94) / lineH));
+    } else {
+      perCol = Math.max(1, Math.floor(runLen / lineH));
+      maxCols = Math.max(1, Math.floor((HAND_BAND * Wc) / lineH));
+    }
     ctx.font = fontOf(em);
     lines = wrap(text, runLen, ctx);
-    if (Math.ceil(lines.length / perCol) <= maxCols) break;
-    if (em <= size * CANON * 0.62) break;
+    if (where === 'free') {
+      if (lines.length * lineH <= Hc * 0.94) break;
+    } else if (Math.ceil(lines.length / perCol) <= maxCols) break;
+    if (em <= size * CANON * 0.6) break;
     em *= 0.9;
   }
-  const capacity = perCol * Math.max(1, Math.min(maxCols, Math.ceil(lines.length / perCol)));
-  const shown = Math.min(lines.length, capacity);
-  const p = {
-    em,
-    lineH,
-    perCol,
-    lines: lines.slice(0, shown),
-    clipped: lines.length > shown,
-    height: (Math.min(perCol, Math.max(1, shown)) * lineH + em * 0.9) / Hc, // as a fraction of the page's height
-    padTop: padTop / Hc,
-  };
-  if (plans.size > 120) plans.clear();
+  let shown = lines.length;
+  if (where === 'free') shown = Math.min(lines.length, Math.max(1, Math.floor((Hc * 0.94) / (em * LINE))));
+  else {
+    const cols = Math.max(1, Math.min(maxCols, Math.ceil(lines.length / perCol)));
+    shown = Math.min(lines.length, perCol * cols);
+  }
+  let widest = 0;
+  ctx.font = fontOf(em);
+  for (const l of lines.slice(0, shown)) widest = Math.max(widest, ctx.measureText(l).width);
+  const cols = Math.max(1, Math.ceil(shown / perCol));
+  // a note turned into a margin runs ALONG the page for as long as its longest line is, and ACROSS it by its columns;
+  // a note flat on the page is the other way round
+  const along = where === 'free' ? (shown * lineH + em * 0.4) / Hc : (widest + em * 0.6) / Hc;
+  const across = where === 'free' ? (widest + em * 0.6) / Wc : (cols * lineH + em * 1.05) / Wc;
+  const p = { em, lineH, perCol, lines: lines.slice(0, shown), clipped: lines.length > shown, blockW: across, blockH: along, across, along, where };
+  if (plans.size > 160) plans.clear();
   plans.set(key, p);
   return p;
 }
 
-/** How tall a note stands in the margin, as a fraction of the page's height: what the next note on the page steps past. */
+/** How tall a note stands, as a fraction of the page's height: what the next note down the same margin steps past. */
 export function handHeight(note, aspect) {
-  return plan(note, aspect).height;
+  return plan(handStroke(note), aspect).blockH;
 }
 
 // ------------------------------------------------------------------ drawing
@@ -195,20 +213,21 @@ function drawLine(ctx, text, em, wobble) {
 }
 
 /**
- * A margin note as ink on the page picture. `s`: { text, c: [r,g,b], a, w (the em, a fraction of the page's width),
- * v (where it starts, a fraction of the page's height), u (the outer edge), seed, note }.
+ * A note as ink on the page picture. `s`: { text, c: [r,g,b], a, w (the em, a fraction of the page's width), where
+ * ('right' | 'left' | 'free'), u, v, seed, note }.
  */
 export function drawHand(ctx, s, W, H) {
   const text = String((s && s.text) || '');
   if (!text.trim() || !W || !H) return;
-  const p = plan({ text, handSize: sizeOf(s.w) }, W / H);
+  const p = plan(s, W / H);
   const k = W / CANON;
   const em = p.em * k;
   const lineH = p.lineH * k;
   const r = rng((s.seed >>> 0) || handSeed(s.note || text));
   const rtl = isRtl(text);
-  const outer = (s.u == null ? HAND_EDGE : s.u) * W;
-  const top = (s.v == null ? HAND_TOP : s.v) * H;
+  const where = p.where;
+  const u = s.u == null ? (where === 'left' ? 1 - HAND_EDGE : HAND_EDGE) : s.u;
+  const v = s.v == null ? HAND_TOP : s.v;
   ctx.save();
   ctx.fillStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
   ctx.textBaseline = 'alphabetic';
@@ -220,18 +239,32 @@ export function drawHand(ctx, s, W, H) {
   for (let i = 0; i < p.lines.length; i++) {
     const line = p.lines[i];
     if (!line) continue;
-    const col = Math.floor(i / p.perCol);
-    const row = i % p.perCol;
     // four numbers a line, taken in the same order every time: how this line sits, and how steady the hand was
     const j1 = r() - 0.5;
     const j2 = r() - 0.5;
     const j3 = r();
     const j4 = r();
-    const bx = outer - em * 1.05 - col * lineH;
-    const by = top + em * 0.55 + row * lineH;
     ctx.save();
-    ctx.translate(bx + j2 * em * 0.12, by);
-    ctx.rotate(Math.PI / 2 + j1 * 0.02);
+    if (where === 'free') {
+      ctx.translate(u * W + em * 0.3 + j2 * em * 0.05, v * H + em * 0.85 + i * lineH);
+      ctx.rotate(j1 * 0.012);
+    } else {
+      const col = Math.floor(i / p.perCol);
+      const row = i % p.perCol;
+      if (where === 'left') {
+        // up the left margin: the writing starts at the foot of the block and rises, so it reads the right way up when
+        // the page is turned the other way to it
+        const bx = u * W + em * 1.05 + col * lineH;
+        const by = (v + p.along) * H - em * 0.55 - row * lineH;
+        ctx.translate(bx + j2 * em * 0.12, by);
+        ctx.rotate(-Math.PI / 2 + j1 * 0.02);
+      } else {
+        const bx = u * W - em * 1.05 - col * lineH;
+        const by = v * H + em * 0.55 + row * lineH;
+        ctx.translate(bx + j2 * em * 0.12, by);
+        ctx.rotate(Math.PI / 2 + j1 * 0.02);
+      }
+    }
     ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * (0.9 + j3 * 0.1);
     drawLine(ctx, line, em, j4);
     ctx.restore();
@@ -239,34 +272,24 @@ export function drawHand(ctx, s, W, H) {
   ctx.restore();
 }
 
-/** Which of the three sizes a stroke's width is. */
-function sizeOf(w) {
-  let best = 'm';
-  let near = Infinity;
-  for (const k in HAND_SIZES) {
-    const d = Math.abs(HAND_SIZES[k] - (w || HAND_SIZES.m));
-    if (d < near) {
-      near = d;
-      best = k;
-    }
-  }
-  return best;
-}
-
 /** The mark a note draws as: the same shape as any other on the page, so it is kept, undone and exported like one. */
 export function handStroke(note) {
+  const where = note.handWhere || 'right';
   const v = note.handV == null ? HAND_TOP : note.handV;
+  const u = note.handU == null ? (where === 'left' ? 1 - HAND_EDGE : where === 'free' ? 0.2 : HAND_EDGE) : note.handU;
   return {
     tool: 'hand',
     text: note.text,
     c: note.handC || [30, 28, 52],
     a: 0.93,
     w: HAND_SIZES[note.handSize] || HAND_SIZES.m,
-    u: HAND_EDGE,
+    handSize: note.handSize || 'm',
+    where,
+    u,
     v,
     seed: handSeed(note.id || note.text),
     note: note.id || '',
-    pts: [HAND_EDGE, v],
+    pts: [u, v],
   };
 }
 
@@ -281,11 +304,12 @@ export function handStrokes(notes) {
   return out;
 }
 
-/** Where a new note on this page should start, so it stands clear of the ones already written there. */
+/** Where a new note in a margin should start, so it stands clear of the ones already written there. */
 export function handPlacement(notes, note, aspect) {
   const gap = 0.012;
+  const where = note.handWhere || 'right';
   const mine = (notes || [])
-    .filter((o) => o && o.hand && o.page === note.page && o.id !== note.id)
+    .filter((o) => o && o.hand && o.page === note.page && o.id !== note.id && (o.handWhere || 'right') === where)
     .map((o) => ({ at: o.handV == null ? HAND_TOP : o.handV, h: handHeight(o, aspect) }))
     .sort((a, b) => a.at - b.at);
   let v = HAND_TOP;
@@ -293,6 +317,47 @@ export function handPlacement(notes, note, aspect) {
   const h = handHeight(note, aspect);
   if (v + h > 0.985) v = HAND_TOP; // (no room left: back to the top, over the page rather than off it)
   return v;
+}
+
+/**
+ * A spot she tapped, kept on the page: the writing starts there and never runs off the edge. When the page's own words are
+ * known, a note that would land on them is moved clear of them — down first, then to the side.
+ */
+export function fitFree(note, aspect, lines) {
+  const p = plan(handStroke(note), aspect);
+  let u = Math.min(Math.max(note.handU == null ? 0.2 : note.handU, 0.01), 0.99);
+  let v = Math.min(Math.max(note.handV == null ? 0.2 : note.handV, 0.01), 0.99);
+  if (u + p.across > 0.99) u = Math.max(0.01, 0.99 - p.across);
+  if (v + p.along > 0.99) v = Math.max(0.01, 0.99 - p.along);
+  const text = lines && lines.length ? textBox(lines) : null;
+  if (text) {
+    const hits = (uu, vv) => uu < text.x1 && uu + p.across > text.x0 && vv < text.y1 && vv + p.along > text.y0;
+    for (let k = 0; k < 6 && hits(u, v); k++) {
+      const below = text.y1 + 0.008;
+      if (below + p.along <= 0.99) v = below;
+      else {
+        const right = text.x1 + 0.008;
+        if (right + p.across <= 0.99) { u = right; v = Math.min(Math.max(note.handV ?? 0.2, 0.01), 0.99); } else break;
+      }
+    }
+  }
+  return { u, v, blockW: p.across, blockH: p.along };
+}
+
+/** The box the page's own words stand in: { x0, x1, y0, y1 }, from the lines the text layer was read as. */
+export function textBox(lines) {
+  let x0 = 1;
+  let x1 = 0;
+  let y0 = 1;
+  let y1 = 0;
+  for (const l of lines) {
+    if (l.x0 == null) continue;
+    x0 = Math.min(x0, l.x0);
+    x1 = Math.max(x1, l.x1);
+    y0 = Math.min(y0, l.y0);
+    y1 = Math.max(y1, l.y1);
+  }
+  return x1 > x0 && y1 > y0 ? { x0, x1, y0, y1 } : null;
 }
 
 /**

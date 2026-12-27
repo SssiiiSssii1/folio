@@ -2674,3 +2674,17 @@ body[data-mode='reading'] #empty {
   color: var(--text2);
   margin-top: 4px;
 }
+
+/* a drawn mark's row: the crop of the page, then the passage's own words under it, one under the other */
+.rows.notes .mt canvas {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 6px;
+}
+.rows.notes .mt .ink-say.words {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+}

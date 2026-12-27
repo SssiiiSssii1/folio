@@ -270,7 +270,33 @@ export function notesOn(strokes, aspect) {
     .sort((a, b) => (a.s.tip === 'across' && b.s.tip === 'across' ? b.x0 - a.x0 || a.y0 - b.y0 : a.y0 - b.y0 || a.x0 - b.x0));
   const out = [];
   const like = (a, b) => a && b && a.join() === b.join();
+  // A note is a session: everything drawn while the same tool was in hand, on the same page, is one note, however far
+  // apart the strokes are. Strokes from before sessions were kept fall back on being near each other.
+  const sessions = new Map();
   for (const b of all) {
+    const id = b.s.session;
+    if (id == null) continue;
+    if (!sessions.has(id)) sessions.set(id, []);
+    sessions.get(id).push(b);
+  }
+  for (const [, group] of sessions) {
+    const first = group[0];
+    const g = {
+      strokes: group.map((b) => b.s),
+      color: first.lit ? first.s.c || MARKER_COLORS[0].rgb : null,
+      y: Math.min(...group.map((b) => b.y0)),
+      x0: Math.min(...group.map((b) => b.x0)),
+      x1: Math.max(...group.map((b) => b.x1)),
+      y0: Math.min(...group.map((b) => b.y0)),
+      y1: Math.max(...group.map((b) => b.y1)),
+      last: group[group.length - 1],
+    };
+    const at = group.map((b) => b.s.sat).filter((v) => v);
+    if (at.length) g.at = Math.min(...at);
+    out.push(g);
+  }
+  for (const b of all) {
+    if (b.s.session != null) continue;
     const color = b.lit ? b.s.c || MARKER_COLORS[0].rgb : null;
     const near = out.find((g) =>
       b.s.tip === 'across' // (down a column of Chinese, and on in the next one)

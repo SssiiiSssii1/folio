@@ -473,12 +473,14 @@ export class NotesUI {
     // The words under her finger, so the note is attached to exactly what she pointed at: the first tap marks the start of
     // the passage, the second its end, and one word tapped twice is that word. Any length works — a word, a phrase, a
     // whole line — because what is kept is the range of letters, not a rectangle.
-    const t = r.text && r.text.words ? r.text.words(hit.page) : null;
-    const at = t ? letterAt(t, hit.u, hit.v, 0.5) : null;
-    const word = at ? wordAt(t, at.i) || [at.i, at.i + 1] : null;
+    const page = this.selStart && this.selStart.page ? this.selStart.page : hit.page;
+    const t = r.text && r.text.words ? r.text.words(page) : null;
+    const at = t ? letterAt(t, hit.u, hit.v, 1.2) : null;
+    let word = at ? wordAt(t, at.i) || [at.i, at.i + 1] : null;
+    if (!word && this.selStart) word = [this.selStart.a, this.selStart.b]; // (a tap on bare paper: the word she began with)
     if (word) {
-      if (!this.selStart || this.selStart.page !== hit.page) {
-        this.selStart = { page: hit.page, a: word[0], b: word[1] };
+      if (!this.selStart || this.selStart.page !== page) {
+        this.selStart = { page, a: word[0], b: word[1] };
         this.toast('Now tap the last word of the passage, or the same word again', 4000);
         return true;
       }

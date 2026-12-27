@@ -535,6 +535,9 @@ export class View {
     }
     if (hand === 'pan') this.panSoft = SOFT.ride; // (still on its way in or out)
     this.zoom = smooth(this.zoom, this.zoomTarget, this.zoomV, 0.16, dt);
+    // (the paper is made again at the density the view is showing: zooming in reveals the fibres, it does not stretch them)
+    const paper = this.app.shared && this.app.shared.paper;
+    if (paper && paper.detail) paper.detail(this.zoom >= 2.35 ? 2 : 1);
     this.pan.x = smooth(this.pan.x, this.panTarget.x, this.panVX, this.panSoft, dt);
     this.pan.y = smooth(this.pan.y, this.panTarget.y, this.panVY, this.panSoft, dt);
     const moves = Math.abs(this.zoom - z0) > 1e-5 || Math.abs(this.pan.x - this.panTarget.x) > 1e-4 || Math.abs(this.pan.y - this.panTarget.y) > 1e-4;

@@ -1078,19 +1078,22 @@ async function scrapPage(cv, note, reader, aspect) {
   };
   paper();
   ink();
-  // The page as it is already drawn on the screen: the canvas behind its texture, which is in hand for any page the
-  // book has shown. (Asking for a fresh render here does not come back while the panel covers the book, so the mark
-  // would sit there as an empty box.)
-  const rec = reader.pages && reader.pages.get(note.page);
-  const src = rec && rec.tex && rec.tex.image;
-  if (src && src.width) {
-    c.save();
-    c.globalCompositeOperation = 'source-over';
-    c.drawImage(src, x0 * src.width, y0 * src.height, w * src.width, h * src.height, 0, 0, cv.width, cv.height);
-    c.restore();
-    ink(); // (the words now, with her mark over them)
-  } else if (reader.requestPage) {
-    reader.requestPage(note.page, 3); // (so the next look at this panel has the page)
+  // The page is rendered for this crop alone, straight from the book's own PDF, at the size the row needs. Nothing about
+  // the screen can matter then: not the panel covering the book, not the leaf being curved, not the page's picture being
+  // out of hand. The same picture is what the export uses, so a row and the printed page show the same thing.
+  try {
+    const wide = Math.round(Math.min(2000, Math.max(900, cv.width / Math.max(0.05, w))));
+    const whole = await pagePicture(reader, note.page, { width: wide });
+    const pic = whole && whole.canvas;
+    if (pic && pic.width) {
+      c.save();
+      c.globalCompositeOperation = 'source-over';
+      c.drawImage(pic, x0 * pic.width, y0 * pic.height, w * pic.width, h * pic.height, 0, 0, cv.width, cv.height);
+      c.restore();
+      return; // (the render carries her ink with it)
+    }
+  } catch {
+    /* (no page to be had: the sheet and her ink still show what the mark is) */
   }
 }
 

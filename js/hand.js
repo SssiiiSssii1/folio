@@ -9,7 +9,9 @@
 const FAMILY = '"Folio Hand","Folio Hand Arabic","Segoe Script","Snell Roundhand",cursive';
 
 /** The em of the writing, as a fraction of the page's width. */
-export const HAND_SIZES = { s: 0.024, m: 0.031, l: 0.041 };
+import * as pen from './hand-pen.js';
+
+export const HAND_SIZES = { s: 0.019, m: 0.025, l: 0.033 };
 
 /** Where the writing sits across the page: the outer edge of the margin, and how far in from it the writing may reach. */
 export const HAND_EDGE = 0.972;
@@ -212,6 +214,47 @@ function drawLine(ctx, text, em, wobble) {
   }
 }
 
+
+/**
+ * A line of the note, written. Latin goes down as pen strokes from hand-pen.js — his alphabet, each letter the way a pen
+ * takes through it, which reads as writing rather than as a hand font at the small sizes a note is set at. Anything his
+ * alphabet does not carry (Arabic, Hebrew, Greek, Chinese) keeps the face, which shapes those scripts properly.
+ */
+const PENFUL = /^[\x20-\x7e\u00a0-\u024f\u2010-\u2019\u201c-\u201d]*$/;
+
+function drawWritten(ctx, text, em, wobble, s) {
+  if ((s && s.face) || !PENFUL.test(text) || !pen || !pen.write) return drawLine(ctx, text, em, wobble);
+  let laid;
+  try {
+    laid = pen.write(text, 100000);
+  } catch {
+    return drawLine(ctx, text, em, wobble);
+  }
+  if (!laid || !laid.ways || !laid.ways.length) return drawLine(ctx, text, em, wobble);
+  const unit = em / 18; // (his small letters are ten units tall, so this sets the writing at the size of the face it replaces)
+  const ink = ctx.fillStyle;
+  ctx.save();
+  ctx.strokeStyle = ink;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const drift = (wobble - 0.5) * 0.12;
+  for (const P of laid.ways) {
+    if (!P || P.length < 2) continue;
+    const pr = pen.pressures(P);
+    for (let i = 1; i < P.length; i++) {
+      const [x0, y0] = P[i - 1];
+      const [x1, y1] = P[i];
+      const w = Math.max(0.7, em * 0.105 * (0.62 + 0.55 * (pr[i] ?? 0.8)));
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0 * unit, -y0 * unit + drift * em * 0.06);
+      ctx.lineTo(x1 * unit, -y1 * unit + drift * em * 0.06);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /**
  * The pointer: a line drawn from the writing to the spot she tapped, in the same ink and with the same unsteadiness, with
  * a small head at the far end. Only for a note that had to move: it says which words the writing is about.
@@ -239,6 +282,25 @@ function drawPointer(ctx, s, box, W, H, em, r) {
   const sy = ay + ny * gap;
   const ex = rx - nx * em * 0.35;
   const ey = ry - ny * em * 0.35;
+  // close beside the words: a short thin rule from the writing toward the word, the way a reader underlines what the
+  // note is about. No head: at this distance an arrow would shout, and the rule only has to say which word it means.
+  if (len < em * 7) {
+    const run = Math.min(len * 0.6, em * 2.4);
+    const ux = ex - nx * run;
+    const uy = ey - ny * run;
+    const bw = (r() - 0.5) * em * 0.3;
+    ctx.save();
+    ctx.strokeStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
+    ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.8;
+    ctx.lineWidth = Math.max(1, em * 0.09);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ux, uy);
+    ctx.quadraticCurveTo((ux + ex) / 2 - ny * bw, (uy + ey) / 2 + nx * bw, ex, ey);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   // a hand's line is not straight: it bows a little, always the same way for the same note
   const bow = (r() - 0.5) * Math.min(len * 0.22, em * 2.2);
   const mx = (sx + ex) / 2 - ny * bow;
@@ -285,8 +347,15 @@ export function drawHand(ctx, s, W, H) {
   const r = rng((s.seed >>> 0) || handSeed(s.note || text));
   const rtl = isRtl(text);
   const where = p.where;
-  const u = s.u == null ? (where === 'left' ? 1 - HAND_EDGE : HAND_EDGE) : s.u;
-  const v = s.v == null ? HAND_TOP : s.v;
+  let u = s.u == null ? (where === 'left' ? 1 - HAND_EDGE : HAND_EDGE) : s.u;
+  let v = s.v == null ? HAND_TOP : s.v;
+  // A note that points at words she selected sits beside them: outside the end of the selection on the side the page has
+  // room on, at the height of the line, worked out from the box each time it is drawn so it follows the words.
+  if (s.sel && where === 'free') {
+    const at = placeForSelection(s.sel, p, s.lines);
+    u = at.u;
+    v = at.v;
+  }
   ctx.save();
   ctx.fillStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
   ctx.textBaseline = 'alphabetic';
@@ -294,6 +363,14 @@ export function drawHand(ctx, s, W, H) {
   try {
     ctx.direction = rtl ? 'rtl' : 'ltr';
   } catch {}
+  // (a note whose script needs the face is not drawn in whatever the browser would fall back on: until the face is
+  // there it is left alone, and drawn the moment it arrives, since the notes are re-laid when ready() resolves)
+  const needsFace = p.lines.some((l) => l && !PENFUL.test(l));
+  if (needsFace && !facesUp) {
+    ctx.restore();
+    ready().catch(() => {});
+    return;
+  }
   ctx.font = fontOf(em);
   for (let i = 0; i < p.lines.length; i++) {
     const line = p.lines[i];
@@ -325,10 +402,14 @@ export function drawHand(ctx, s, W, H) {
       }
     }
     ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * (0.9 + j3 * 0.1);
-    drawLine(ctx, line, em, j4);
+    drawWritten(ctx, line, em, j4, s);
     ctx.restore();
   }
   if (s.pointer && s.ref && where === 'free') drawPointer(ctx, s, { u, v, across: p.across, along: p.along }, W, H, em, r);
+  // A selection: the words themselves are the anchor, so both the place beside them and the arrow back to them are worked
+  // out from the box she selected, every time it is drawn. A resize, a different page shape or a note she moved all come
+  // out right for the same reason, and the picture and the PDF draw through here too.
+  if (s.sel) drawSelectionLink(ctx, s, { u, v, across: p.across, along: p.along }, W, H, em, r);
   ctx.restore();
 }
 
@@ -350,6 +431,8 @@ export function handStroke(note) {
     seed: handSeed(note.id || note.text),
     note: note.id || '',
     pts: [u, v],
+    sel: note.handSel && note.handSel.box && note.handSel.box.x1 > note.handSel.box.x0 ? note.handSel.box : null,
+    lines: note.handLines && note.handLines.length ? note.handLines : null,
     pointer: !!note.handPointer,
     ref: note.handPointer && note.handRef && note.handRef.u != null ? { u: note.handRef.u, v: note.handRef.v } : null,
   };
@@ -401,6 +484,21 @@ export function fitFree(note, aspect, lines) {
     uu >= 0.012 && vv >= 0.012 && uu + p.across <= 0.988 && vv + p.along <= 0.988 &&
     !boxes.some((b) => uu < b.x1 && uu + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
   if (clear(u, v)) return out(u, v);
+  // Beside the line she meant: the writing goes at the height of the spot, just outside the words on that side of the
+  // page, stepping outwards a little at a time. This is the usual place for it — his notes sit like this, right next to
+  // the word they are about, and it reads as one thing with the sentence rather than a remark parked in the margin.
+  const rightSide = tap.u + p.across / 2 >= 0.5;
+  const dir = rightSide ? 1 : -1;
+  for (const dv of [0, 0.008, -0.008, 0.016, -0.016, 0.026, -0.026, 0.038, -0.038, 0.052, -0.052]) {
+    const vv = clamp(tap.v - p.along / 2 + dv);
+    if (vv + p.along > 0.988) continue;
+    const start = rightSide ? Math.max(tap.u + 0.006, 0.505) : Math.min(tap.u - p.across - 0.006, 0.494 - p.across);
+    for (let i = 0; i < 40; i++) {
+      const uu = start + dir * i * 0.004;
+      if (uu < 0.012 || uu + p.across > 0.988) break;
+      if (clear(uu, vv)) return out(uu, vv);
+    }
+  }
   // the same side of the page, and the nearest white space on it: a step down costs less than a step sideways, so the
   // writing stays in its own column and only leaves it when the column has no room
   const left = tap.u + p.across / 2 < 0.5;
@@ -419,7 +517,12 @@ export function fitFree(note, aspect, lines) {
       }
     }
   }
-  return best ? out(best.u, best.v) : out(u, v);
+  if (!best || Math.hypot((best.u - tap.u) * 1.6, (best.v - tap.v) * 0.75) > 0.3) {
+    // (nothing close by: the margin at the height of her line, which is where a reader would put it)
+    const mv = clamp(tap.v - p.along / 2);
+    return out(clamp(0.986 - p.across), mv);
+  }
+  return out(best.u, best.v);
 }
 
 /** The box the page's own words stand in: { x0, x1, y0, y1 }, from the lines the text layer was read as. */
@@ -444,6 +547,7 @@ export function textBox(lines) {
  * text, so they travel with the app and need no network.
  */
 let readying = null;
+let facesUp = false;
 export function ready() {
   if (!readying) {
     readying = (async () => {
@@ -458,7 +562,149 @@ export function ready() {
         }
       } catch {}
       await (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve());
+      try {
+        facesUp = !!(document.fonts && document.fonts.check && document.fonts.check(`500 30px ${FAMILY}`));
+      } catch {
+        facesUp = false;
+      }
     })();
   }
   return readying;
+}
+
+/**
+ * Where a note that points at selected words goes. Beside them when there is a clear place right there, otherwise in the
+ * margin at the height of her line, and never over a word. Kept apart from the drawing so it can be reasoned about and
+ * tested on its own. → { u, v, placed }; placed is false when the writing had to leave the words for the margin.
+ */
+export function placeForSelection(sel, p, lines) {
+  const boxes = (lines || []).filter((l) => l && l.x0 != null);
+  const mid = (sel.y0 + sel.y1) / 2;
+  const rightRoom = sel.x1 + p.across + 0.03 <= 0.99;
+  const side = rightRoom ? 1 : -1;
+  const besideU = rightRoom ? sel.x1 + 0.012 : Math.max(0.012, sel.x0 - p.across - 0.012);
+  const besideV = Math.min(Math.max(mid - p.along / 2, 0.012), 0.988 - p.along);
+  let u = besideU;
+  let v = besideV;
+  let placed = !boxes.length;
+  if (boxes.length) {
+    const clear = (uu, vv) =>
+      uu >= 0.012 && vv >= 0.012 && uu + p.across <= 0.988 && vv + p.along <= 0.988 &&
+      !boxes.some((b) => uu < b.x1 && uu + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
+    const reach = 0.14;
+    for (let step = 0; step <= Math.round(reach / 0.004) && !placed; step++) {
+      const uu = besideU + side * step * 0.004;
+      if (uu < 0.012 || uu + p.across > 0.988) break;
+      for (const dv of [0, 0.008, -0.008, 0.016, -0.016]) {
+        const vv = Math.min(Math.max(besideV + dv, 0.012), 0.988 - p.along);
+        if (clear(uu, vv)) {
+          u = uu;
+          v = vv;
+          placed = true;
+          break;
+        }
+      }
+    }
+  }
+  if (!placed) {
+    const bx0 = boxes.length ? Math.min(...boxes.map((b) => b.x0)) : 0;
+    const bx1 = boxes.length ? Math.max(...boxes.map((b) => b.x1)) : 1;
+    const by0 = boxes.length ? Math.min(...boxes.map((b) => b.y0)) : 0;
+    const by1 = boxes.length ? Math.max(...boxes.map((b) => b.y1)) : 1;
+    const onRight = bx1 + 0.012 + p.across <= 0.99;
+    const onLeft = bx0 - 0.012 - p.across >= 0.008;
+    if (!boxes.length) u = rightRoom ? 0.986 - p.across : 0.014;
+    else if (onRight) u = bx1 + 0.012;
+    else if (onLeft) u = bx0 - 0.012 - p.across;
+    else u = Math.min(Math.max((bx0 + bx1) / 2 - p.across / 2, 0.012), 0.988 - p.across);
+    if (!boxes.length || onRight || onLeft) v = Math.min(Math.max(mid - p.along / 2, 0.012), 0.988 - p.along);
+    else {
+      const below = by1 + 0.012 + p.along <= 0.99;
+      const above = by0 - 0.012 - p.along >= 0.008;
+      v = below ? by1 + 0.012 : above ? by0 - 0.012 - p.along : Math.min(Math.max(mid - p.along / 2, 0.012), 0.988 - p.along);
+    }
+  }
+  return { u, v, placed };
+}
+
+/**
+ * The link between a note and the words she selected. Two shapes, one rule: beside the words the writing sits next to them
+ * and a short rule touches the nearest one; in the margin an arrow is drawn the long way, curving, so it reads as the same
+ * pen and lands just outside the selection instead of on it.
+ */
+function drawSelectionLink(ctx, s, box, W, H, em, r) {
+  const sel = s.sel;
+  if (!sel) return;
+  const clamp = (x) => Math.min(Math.max(x, 0.005), 0.995);
+  const x0 = clamp(sel.x0) * W;
+  const x1 = clamp(sel.x1) * W;
+  const y0 = clamp(sel.y0) * H;
+  const y1 = clamp(sel.y1) * H;
+  const wx = box.u * W;
+  const wy = box.v * H;
+  const ww = box.across * W;
+  const wh = box.along * H;
+  const rightOf = wx >= x1;
+  const leftOf = wx + ww <= x0;
+  const below = wy >= y1;
+  const above = wy + wh <= y0;
+  const tx = rightOf ? x1 : leftOf ? x0 : Math.min(Math.max(wx + ww / 2, x0), x1);
+  const ty = below ? y1 : above ? y0 : Math.min(Math.max(wy + wh / 2, y0), y1);
+  const sx = rightOf ? wx : leftOf ? wx + ww : Math.min(Math.max(tx, wx), wx + ww);
+  const sy = below ? wy : above ? wy + wh : Math.min(Math.max(ty, wy), wy + wh);
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const len = Math.hypot(dx, dy);
+  const gap = em * 0.3;
+  ctx.save();
+  ctx.strokeStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
+  ctx.lineWidth = Math.max(1, em * 0.085);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (len < em * 6) {
+    const nx = len ? dx / len : 1;
+    const ny = len ? dy / len : 0;
+    const run = Math.min(len - gap, em * 2.2);
+    if (run > 0) {
+      const ux = tx - nx * gap - nx * run;
+      const uy = ty - ny * gap - ny * run;
+      const bw = (r() - 0.5) * em * 0.25;
+      ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(ux, uy);
+      ctx.quadraticCurveTo((ux + tx) / 2 - ny * bw, (uy + ty) / 2 + nx * bw, tx - nx * gap, ty - ny * gap);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+  const nx = dx / len;
+  const ny = dy / len;
+  const ex = tx - nx * gap;
+  const ey = ty - ny * gap;
+  const sx2 = sx + nx * gap * 0.6;
+  const sy2 = sy + ny * gap * 0.6;
+  const bow = (r() - 0.5) * Math.min(len * 0.3, em * 4);
+  const mx = (sx2 + ex) / 2 - ny * bow;
+  const my = (sy2 + ey) / 2 + nx * bow;
+  ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.82;
+  ctx.beginPath();
+  ctx.moveTo(sx2, sy2);
+  const steps = 22;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const qx = (1 - t) * (1 - t) * sx2 + 2 * (1 - t) * t * mx + t * t * ex;
+    const qy = (1 - t) * (1 - t) * sy2 + 2 * (1 - t) * t * my + t * t * ey;
+    ctx.lineTo(qx + (r() - 0.5) * em * 0.05, qy + (r() - 0.5) * em * 0.05);
+  }
+  ctx.stroke();
+  const head = em * 0.95;
+  const ang = Math.atan2(ey - my, ex - mx);
+  for (const [spread, size] of [[0.45, 1], [-0.45, 0.85]]) {
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - Math.cos(ang + spread) * head * size, ey - Math.sin(ang + spread) * head * size);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

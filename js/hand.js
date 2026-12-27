@@ -213,6 +213,65 @@ function drawLine(ctx, text, em, wobble) {
 }
 
 /**
+ * The pointer: a line drawn from the writing to the spot she tapped, in the same ink and with the same unsteadiness, with
+ * a small head at the far end. Only for a note that had to move: it says which words the writing is about.
+ */
+function drawPointer(ctx, s, box, W, H, em, r) {
+  const ref = s.ref;
+  if (!ref || ref.u == null || ref.v == null) return;
+  const x0 = box.u * W + em * 0.2;
+  const y0 = box.v * H;
+  const x1 = x0 + box.across * W;
+  const y1 = y0 + box.along * H;
+  const rx = Math.min(Math.max(ref.u, 0.01), 0.99) * W;
+  const ry = Math.min(Math.max(ref.v, 0.01), 0.99) * H;
+  // from the side of the writing the spot is on, a little away from the box
+  const ax = Math.min(Math.max(rx, x0), x1);
+  const ay = Math.min(Math.max(ry, y0), y1);
+  const dx = rx - ax;
+  const dy = ry - ay;
+  const len = Math.hypot(dx, dy);
+  if (len < em * 0.5) return; // (the writing already sits on the spot)
+  const nx = dx / len;
+  const ny = dy / len;
+  const gap = em * 0.25;
+  const sx = ax + nx * gap;
+  const sy = ay + ny * gap;
+  const ex = rx - nx * em * 0.35;
+  const ey = ry - ny * em * 0.35;
+  // a hand's line is not straight: it bows a little, always the same way for the same note
+  const bow = (r() - 0.5) * Math.min(len * 0.22, em * 2.2);
+  const mx = (sx + ex) / 2 - ny * bow;
+  const my = (sy + ey) / 2 + nx * bow;
+  ctx.save();
+  ctx.strokeStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
+  ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.85;
+  ctx.lineWidth = Math.max(1.1, em * 0.12);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  const steps = 14;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const qx = (1 - t) * (1 - t) * sx + 2 * (1 - t) * t * mx + t * t * ex;
+    const qy = (1 - t) * (1 - t) * sy + 2 * (1 - t) * t * my + t * t * ey;
+    ctx.lineTo(qx + (r() - 0.5) * em * 0.06, qy + (r() - 0.5) * em * 0.06);
+  }
+  ctx.stroke();
+  // the head: two short strokes off the same end, one a touch longer than the other
+  const head = em * 1.05;
+  const ang = Math.atan2(ey - my, ex - mx);
+  for (const [spread, size] of [[0.42, 1], [-0.42, 0.88]]) {
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - Math.cos(ang + spread) * head * size, ey - Math.sin(ang + spread) * head * size);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
  * A note as ink on the page picture. `s`: { text, c: [r,g,b], a, w (the em, a fraction of the page's width), where
  * ('right' | 'left' | 'free'), u, v, seed, note }.
  */
@@ -269,6 +328,7 @@ export function drawHand(ctx, s, W, H) {
     drawLine(ctx, line, em, j4);
     ctx.restore();
   }
+  if (s.pointer && s.ref && where === 'free') drawPointer(ctx, s, { u, v, across: p.across, along: p.along }, W, H, em, r);
   ctx.restore();
 }
 
@@ -290,6 +350,8 @@ export function handStroke(note) {
     seed: handSeed(note.id || note.text),
     note: note.id || '',
     pts: [u, v],
+    pointer: !!note.handPointer,
+    ref: note.handPointer && note.handRef && note.handRef.u != null ? { u: note.handRef.u, v: note.handRef.v } : null,
   };
 }
 
@@ -320,33 +382,44 @@ export function handPlacement(notes, note, aspect) {
 }
 
 /**
- * A spot she tapped, kept on the page: the writing starts there and never runs off the edge. When the page's own words are
- * known, a note that would land on them is moved clear of them — down first, then to the side.
+ * A spot she tapped. The writing goes as near it as the page allows and never on top of the printed words: if the spot is
+ * covered, it steps to the nearest white space on the same side of the page, and the spot she chose is kept beside it
+ * (`ref`) so a pointer can say what the note is about.
  */
 export function fitFree(note, aspect, lines) {
   const p = plan(handStroke(note), aspect);
-  let u = Math.min(Math.max(note.handU == null ? 0.2 : note.handU, 0.01), 0.99);
-  let v = Math.min(Math.max(note.handV == null ? 0.2 : note.handV, 0.01), 0.99);
+  const clamp = (x) => Math.min(Math.max(x, 0.01), 0.99);
+  let u = clamp(note.handU == null ? 0.2 : note.handU);
+  let v = clamp(note.handV == null ? 0.2 : note.handV);
   if (u + p.across > 0.99) u = Math.max(0.01, 0.99 - p.across);
   if (v + p.along > 0.99) v = Math.max(0.01, 0.99 - p.along);
-  // the spot she picked is the spot: the note only steps down past the printed lines it would sit on, a few percent at
-  // most, and if the page is wall to wall with words it stays where her finger was rather than jumping to the foot
+  const tap = { u, v };
+  const out = (uu, vv) => ({ u: uu, v: vv, moved: Math.hypot(uu - tap.u, vv - tap.v), tap, blockW: p.across, blockH: p.along });
   const boxes = (lines || []).filter((l) => l && l.x0 != null);
-  if (boxes.length) {
-    const clear = (vv) => !boxes.some((b) => u < b.x1 && u + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
-    if (!clear(v)) {
-      const from = v;
-      for (let k = 1; k <= 12; k++) {
-        const vv = from + k * 0.005;
-        if (vv + p.along > 0.99) break;
-        if (clear(vv)) {
-          v = vv;
-          break;
-        }
+  if (!boxes.length) return out(u, v);
+  const clear = (uu, vv) =>
+    uu >= 0.012 && vv >= 0.012 && uu + p.across <= 0.988 && vv + p.along <= 0.988 &&
+    !boxes.some((b) => uu < b.x1 && uu + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
+  if (clear(u, v)) return out(u, v);
+  // the same side of the page, and the nearest white space on it: a step down costs less than a step sideways, so the
+  // writing stays in its own column and only leaves it when the column has no room
+  const left = tap.u + p.across / 2 < 0.5;
+  const uMin = left ? 0.014 : 0.505;
+  const uMax = left ? 0.494 : 0.986 - p.across;
+  let best = null;
+  let bestD = Infinity;
+  const step = 0.004;
+  for (let vv = 0.014; vv + p.along <= 0.986; vv += step) {
+    for (let uu = uMin; uu <= uMax + 1e-9; uu += step) {
+      if (!clear(uu, vv)) continue;
+      const d = Math.hypot((uu - tap.u) * 1.6, (vv - tap.v) * 0.75);
+      if (d < bestD) {
+        bestD = d;
+        best = { u: uu, v: vv };
       }
     }
   }
-  return { u, v, blockW: p.across, blockH: p.along };
+  return best ? out(best.u, best.v) : out(u, v);
 }
 
 /** The box the page's own words stand in: { x0, x1, y0, y1 }, from the lines the text layer was read as. */

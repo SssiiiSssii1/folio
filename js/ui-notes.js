@@ -17,6 +17,16 @@ const PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="c
 /** The recordings a note carries: several now, one on notes written before that. */
 const voiceIdsOf = (n) => (n && (n.voiceIds || (n.voiceId ? [n.voiceId] : []))) || [];
 const MAX_MS = 3 * 60 * 1000; // a voice note is a thought, not a recording session
+// The inks a note can be written in: her pen's own dark, and a few more that still look like ink on paper rather than
+// a colour picked from a chart.
+const INKS = [
+  ['ink', [30, 28, 52], 'Ink'],
+  ['sepia', [96, 62, 34], 'Sepia'],
+  ['red', [160, 44, 42], 'Red'],
+  ['blue', [38, 74, 140], 'Blue'],
+  ['green', [40, 100, 72], 'Green'],
+];
+
 const MAX_BYTES = 6 * 1024 * 1024; // and it has to fit on the device beside the book
 
 export class NotesUI {
@@ -38,6 +48,8 @@ export class NotesUI {
           <div class="margin-size" id="note-size" role="group" aria-label="How large" hidden>
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
           </div>
+          <div class="margin-ink" id="note-ink" role="group" aria-label="Ink colour" hidden></div>
+          <label class="margin-pick margin-point" id="note-point-row" hidden><input type="checkbox" id="note-point"><span>Point at the line</span></label>
         </div>
         <div class="note-voice">
           <button type="button" class="btn" id="note-rec">Record</button>
@@ -89,6 +101,8 @@ export class NotesUI {
       handBox.addEventListener('change', () => {
         sizeRow.hidden = !handBox.checked;
         whereRow.hidden = !handBox.checked;
+        if ($('note-ink')) $('note-ink').hidden = !handBox.checked;
+        if ($('note-point-row')) $('note-point-row').hidden = !handBox.checked;
       });
       whereRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-where]');
@@ -98,6 +112,21 @@ export class NotesUI {
         // (a spot on the page: the sheet stands aside, and her next tap on the page is where the writing starts)
         if (this.handWhere === 'free') this.pickSpot();
       });
+      const inkRow = $('note-ink');
+      if (inkRow) {
+        this.handC = null;
+        this.handPointer = null;
+        inkRow.innerHTML = INKS.map(([key, rgb, name]) => `<button type="button" data-ink="${key}" aria-label="${name}" title="${name}" style="--ink:rgb(${rgb.join(',')})"></button>`).join('');
+        inkRow.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-ink]');
+          if (!b) return;
+          const found = INKS.find((i) => i[0] === b.dataset.ink);
+          this.handC = found ? found[1].slice() : null;
+          for (const x of inkRow.querySelectorAll('[data-ink]')) x.setAttribute('aria-pressed', String(x === b));
+        });
+        const point = $('note-point');
+        if (point) point.addEventListener('change', () => (this.handPointer = point.checked));
+      }
       sizeRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-size]');
         if (!b) return;
@@ -388,7 +417,7 @@ export class NotesUI {
   pickSpot() {
     const d = this.editing;
     if (!d) return;
-    this.spotFor = { ...d, text: $('note-text').value };
+    this.spotFor = { ...d, text: $('note-text').value, handC: this.handC || d.handC, handPointer: this.handPointer };
     this.noteSheet.hidden = true;
     this.toast('Tap the page where the writing should start', 4000);
     this.app.reader.spotPicking = true;
@@ -405,7 +434,8 @@ export class NotesUI {
       this.toast('Tap on the page itself', 2200);
       return true;
     }
-    const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v };
+    // (the colour and the pointer as they stand now: she may have picked them after choosing the spot)
+    const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v, handC: this.handC || this.spotFor.handC, handPointer: this.handPointer == null ? this.spotFor.handPointer : this.handPointer };
     this.spotFor = null;
     r.spotPicking = false;
     this.openNote(note);
@@ -476,6 +506,15 @@ export class NotesUI {
       $('note-where').hidden = !d.hand;
       this.handSize = d.handSize || 'm';
       this.handWhere = d.handWhere || 'right';
+      this.handC = d.handC ? d.handC.slice() : this.handC || null;
+      this.handPointer = d.id ? (d.handWhere === 'free' ? !!d.handPointer : null) : this.handPointer == null ? null : !!this.handPointer;
+      if ($('note-ink')) {
+        $('note-ink').hidden = !d.hand;
+        const key = this.handC ? (INKS.find((i) => i[1].join() === this.handC.join()) || [])[0] : null;
+        for (const x of $('note-ink').querySelectorAll('[data-ink]')) x.setAttribute('aria-pressed', String(!!key && x.dataset.ink === key));
+      }
+      if ($('note-point-row')) $('note-point-row').hidden = !d.hand;
+      if ($('note-point')) $('note-point').checked = !!this.handPointer;
       for (const x of $('note-size').querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x.dataset.size === this.handSize));
       for (const x of $('note-where').querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x.dataset.where === this.handWhere));
     }
@@ -547,7 +586,7 @@ export class NotesUI {
       const others = (await this.writtenNotes(note.bookId)).filter((o) => o.id !== note.id);
       note.hand = true;
       note.handSize = this.handSize || note.handSize || 'm';
-      note.handC = note.handC || inkSettings.penColor().rgb;
+      note.handC = (this.handC || note.handC || inkSettings.penColor().rgb).slice();
       note.handWhere = this.handWhere || note.handWhere || 'right';
       if (note.handWhere === 'free') {
         // (a spot she tapped: kept on the page, and clear of the printed words when they are known)
@@ -566,6 +605,13 @@ export class NotesUI {
         const fit = hand.fitFree({ ...note, handWhere: 'free' }, aspect, t && t.lines);
         note.handU = fit.u;
         note.handV = fit.v;
+        // (the spot she tapped, and a pointer to it when the writing had to step aside for the printed words)
+        const moved = fit.moved > 0.012;
+        if (moved) note.handRef = { u: fit.tap.u, v: fit.tap.v };
+        else delete note.handRef;
+        const want = this.handPointer == null ? moved : !!this.handPointer;
+        if (want && note.handRef) note.handPointer = true;
+        else delete note.handPointer;
       } else {
         note.handU = note.handWhere === 'left' ? 1 - 0.972 : 0.972;
         note.handV = hand.handPlacement(others, note, aspect);
@@ -575,6 +621,8 @@ export class NotesUI {
       delete note.handSize;
       delete note.handC;
       delete note.handV;
+      delete note.handRef;
+      delete note.handPointer;
     }
     this.voices = [];
     this.voiceGone = [];

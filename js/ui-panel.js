@@ -517,7 +517,7 @@ export class PanelUI {
     const row = (k, name) => slider({ k, min: 0, max: 1, step: 0.005, value: pos(k, s[k]), name, from: `<span>${name}</span>`, to: `<span data-v="${k}">${said(k)}</span>` }).replace('</span><span data-v', `<i style="left:calc(13px + (100% - 26px) * ${pos(k, own[k]).toFixed(4)})"></i></span><span data-v`);
     host.innerHTML = `<div class="papers" role="radiogroup" aria-label="Paper">${all.map((k) => `<button type="button" role="radio" data-ptype="${k}" aria-checked="${k === s.type}"><span class="pic" style="${PAPER_ORDER.includes(k) ? tile('papers', PAPER_ORDER.indexOf(k), PAPER_ORDER.length) : tile('skins', SKIN_TILES.indexOf(k), SKIN_TILES.length).replace(/100%;/, 'auto;')}"></span><small>${PAPER_TYPES[k].label}</small></button>`).join('')}
       <button type="button" class="ib" data-act="pe-reset" aria-label="${esc(PAPER_TYPES[s.type].label)} as it came" title="${esc(PAPER_TYPES[s.type].label)} as it came" style="justify-self:center;align-self:center">${ICON.reset}</button></div>
-      ${row('gsm', 'Weight')}${row('surface', 'Tooth')}${row('sheen', 'Sheen')}${row('shade', 'Shade')}${row('age', 'Age')}${row('wear', 'Wear')}`;
+      ${row('gsm', 'Weight')}${row('surface', 'Tooth')}${row('sheen', 'Sheen')}${row('shade', 'Shade')}${row('grain', 'Grain')}${row('age', 'Age')}${row('wear', 'Wear')}`;
     host.querySelectorAll('input[type="range"]').forEach((f) => {
       const { k } = f.dataset;
       f.addEventListener('input', () => {

@@ -444,7 +444,7 @@ export class BookUI {
         <button type="button" class="btn ghost" data-act="copy-notes" aria-label="Copy the highlighted words" title="Copy the highlighted words" hidden>${ICON.copy}</button>
         <button type="button" class="btn primary" data-act="export-marks" hidden>Export</button>
       </div>
-      <ul class="rows notes">${rows
+      <ul class="rows notes">${withDays(rows)
         .map((x, i) =>
           x.voice
             ? `<li class="mark-li"><div class="mr voice" data-page="${x.page}" data-voice="${i}">
@@ -457,7 +457,7 @@ export class BookUI {
               </div></li>`
             : x.flag != null
             ? `<li class="flag"><i></i><input data-flag="${x.flag}" value="${esc((meta.flagNames || {})[x.flag] || '')}" placeholder="${esc(chapter(x.page) || 'Bookmark')}" aria-label="The bookmark's name" autocomplete="off" enterkeyhint="done"><button type="button" class="n" data-page="${x.page}" aria-label="Go to page ${esc(r.pageName(x.page))}">${esc(r.pageName(x.page))}</button></li>`
-            : `<li class="mark-li"><div class="mr${x.color ? '' : ' ink'}" data-page="${x.page}" data-note="${i}"${x.color ? ` style="--c:rgb(${x.color.join(',')})"` : ''}>
+            : `<li class="mark-li">${x.dayHead ? `<div class="day-head"><span>${esc(x.dayHead)}</span></div>` : ''}<div class="mr${x.color ? '' : ' ink'}" data-page="${x.page}" data-note="${i}"${x.color ? ` style="--c:rgb(${x.color.join(',')})"` : ''}>
                 ${x.color ? '<span class="w lit" aria-hidden="true"></span>' : '<span class="w ink" aria-hidden="true"></span>'}
                 <input type="checkbox" class="tick" data-tick="${i}" aria-label="Choose this one" hidden>
                 <span class="mt"></span>
@@ -959,6 +959,36 @@ function said(words) {
   const t = String(words || '').replace(/\s+/g, ' ').trim();
   el.textContent = t.length > 120 ? `${t.slice(0, 118)}…` : t;
   return el;
+}
+
+/**
+ * The rows as a reading history: a heading wherever the day changes, so the times under it are that day's reading. The
+ * heading rides on the row itself (dayHead), so every index the panel uses for its buttons stays the same.
+ */
+function withDays(rows) {
+  let day = null;
+  return rows.map((x) => {
+    const at = x.at || (x.voice && x.voice.madeAt) || null;
+    const key = at ? new Date(at).toDateString() : null;
+    if (!key || key === day) return x;
+    day = key;
+    return { ...x, dayHead: dayName(at) };
+  });
+}
+
+/** A day as a reader says it: Today, Yesterday, or the date. */
+function dayName(ms) {
+  const d = new Date(ms);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (that === today) return 'Today';
+  if (today - that === 86400000) return 'Yesterday';
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
 }
 
 /** When a mark was made, as a reader wants to read it: the time today, the day too once it is another day. */

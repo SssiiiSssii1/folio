@@ -35,7 +35,7 @@ export async function pagePicture(reader, page, { width = 1500 } = {}) {
   const H = Math.round(W / aspect);
   try {
     const canvas = await renderPageToCanvas(doc, page, W, H);
-    const strokes = reader.ink && reader.ink.marks ? reader.ink.marks.get(page) : null;
+    const strokes = reader.ink && reader.ink.strokesOn ? reader.ink.strokesOn(page) : null;
     if (strokes && strokes.length) {
       const c = canvas.getContext('2d');
       c.save();

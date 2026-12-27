@@ -31,7 +31,10 @@ export class NotesUI {
         <p class="sheet-quote" id="note-quote" hidden dir="auto"></p>
         <textarea id="note-text" dir="auto" rows="5" placeholder="Write what you think…" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
         <div class="note-margin">
-          <label class="margin-pick"><input type="checkbox" id="note-hand"><span>Write it in the margin, in a hand</span></label>
+          <label class="margin-pick"><input type="checkbox" id="note-hand"><span>Write it on the page, in a hand</span></label>
+          <div class="margin-where" id="note-where" role="group" aria-label="Where it goes" hidden>
+            <button type="button" data-where="right">Right margin</button><button type="button" data-where="left">Left margin</button><button type="button" data-where="free">Tap the page</button>
+          </div>
           <div class="margin-size" id="note-size" role="group" aria-label="How large" hidden>
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
           </div>
@@ -79,10 +82,21 @@ export class NotesUI {
     // (the margin: what she types is written in the book's margin in a hand, and stays a note like any other)
     const handBox = $('note-hand');
     const sizeRow = $('note-size');
+    const whereRow = $('note-where');
     if (handBox && sizeRow) {
       this.handSize = 'm';
+      this.handWhere = 'right';
       handBox.addEventListener('change', () => {
         sizeRow.hidden = !handBox.checked;
+        whereRow.hidden = !handBox.checked;
+      });
+      whereRow.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-where]');
+        if (!b) return;
+        this.handWhere = b.dataset.where;
+        for (const x of whereRow.querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x === b));
+        // (a spot on the page: the sheet stands aside, and her next tap on the page is where the writing starts)
+        if (this.handWhere === 'free') this.pickSpot();
       });
       sizeRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-size]');
@@ -367,6 +381,35 @@ export class NotesUI {
     this.openNote({ page: r.pageHere(), u: 0.5, v: 0.5 });
   }
 
+  /**
+   * A spot on the page for the note in hand. The sheet stands aside so she can see the page, and the next tap is where the
+   * writing starts (Reader.takeSpot comes back here with the spot).
+   */
+  pickSpot() {
+    const d = this.editing;
+    if (!d) return;
+    this.spotFor = { ...d, text: $('note-text').value };
+    this.noteSheet.hidden = true;
+    this.toast('Tap the page where the writing should start', 4000);
+    this.app.reader.spotPicking = true;
+  }
+
+  /** The reader had a tap: is a note waiting for one? True when it took it. */
+  takeSpot(x, y) {
+    if (!this.spotFor) return false;
+    const r = this.app.reader;
+    const hit = r.hitPage ? r.hitPage(x, y) : null;
+    if (!hit || !hit.page) {
+      this.toast('Tap on the page itself', 2200);
+      return true;
+    }
+    const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v };
+    this.spotFor = null;
+    r.spotPicking = false;
+    this.openNote(note);
+    return true;
+  }
+
   /** The writing tool in the tray: a note that is written in the margin, in a hand, from the start. */
   marginNoteHere() {
     const r = this.app.reader;
@@ -374,7 +417,7 @@ export class NotesUI {
       this.toast('Open a book first', 2200);
       return;
     }
-    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true });
+    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true, handWhere: 'right' });
   }
 
   openNote(draft = {}) {
@@ -393,6 +436,8 @@ export class NotesUI {
       hand: !!draft.hand,
       handSize: draft.handSize || 'm',
       handC: draft.handC,
+      handWhere: draft.handWhere || 'right',
+      handU: draft.handU,
       handV: draft.handV,
     };
     if (!d.bookId) {
@@ -426,8 +471,11 @@ export class NotesUI {
     if (box) {
       box.checked = !!d.hand;
       $('note-size').hidden = !d.hand;
+      $('note-where').hidden = !d.hand;
       this.handSize = d.handSize || 'm';
+      this.handWhere = d.handWhere || 'right';
       for (const x of $('note-size').querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x.dataset.size === this.handSize));
+      for (const x of $('note-where').querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x.dataset.where === this.handWhere));
     }
     $('note-del').hidden = !d.id;
     this.noteSheet.hidden = false;
@@ -436,6 +484,8 @@ export class NotesUI {
 
   closeNote() {
     this.editing = null;
+    this.spotFor = null;
+    if (this.app.reader) this.app.reader.spotPicking = false;
     if (this.noteSheet) this.noteSheet.hidden = true;
   }
 
@@ -490,12 +540,34 @@ export class NotesUI {
     // in the margin: where it stands, how large, and in which of her inks — worked out now, so it never moves under her
     const inMargin = $('note-hand') && $('note-hand').checked && !!text;
     if (inMargin) {
-      const aspect = (this.app.reader.meta && this.app.reader.meta.aspect) || 0.72;
+      const r = this.app.reader;
+      const aspect = (r.meta && r.meta.aspect) || 0.72;
       const others = (await this.writtenNotes(note.bookId)).filter((o) => o.id !== note.id);
       note.hand = true;
       note.handSize = this.handSize || note.handSize || 'm';
       note.handC = note.handC || inkSettings.penColor().rgb;
-      note.handV = hand.handPlacement(others, note, aspect);
+      note.handWhere = this.handWhere || note.handWhere || 'right';
+      if (note.handWhere === 'free') {
+        // (a spot she tapped: kept on the page, and clear of the printed words when they are known)
+        let t = r.text && r.text.words ? r.text.words(note.page) : null;
+        if (!t && r.text && r.text.words) {
+          // (the page's words may not have been read yet: a moment, then fit around them if they come)
+          t = await new Promise((ok) => {
+            let done = false;
+            r.text.words(note.page, (p) => {
+              done = true;
+              ok(p);
+            });
+            setTimeout(() => !done && ok(null), 1200);
+          });
+        }
+        const fit = hand.fitFree({ ...note, handWhere: 'free' }, aspect, t && t.lines);
+        note.handU = fit.u;
+        note.handV = fit.v;
+      } else {
+        note.handU = note.handWhere === 'left' ? 1 - 0.972 : 0.972;
+        note.handV = hand.handPlacement(others, note, aspect);
+      }
     } else {
       delete note.hand;
       delete note.handSize;

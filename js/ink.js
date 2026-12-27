@@ -203,6 +203,12 @@ export class InkLayer {
     this.bookId = bookId;
     this.aspect = pageAspect; // width / height of the page box
     this.marks = new Map(); // page → strokes[]
+    // One note per session: every stroke drawn while a tool is in hand belongs to the same note, however many strokes
+    // and however long the pauses between them. The session ends when the tool is put away or changed, when the colour
+    // changes, or when she leaves the page — that is what makes three separate loops round three lines one note.
+    this.session = 0;
+    this.sessionKey = null;
+    this.sessionAt = 0;
     this.hand = new Map(); // page → the strokes her margin notes draw as (ui-notes.js sets them: they are hers, not the page's)
     this.layers = new Map(); // page → { canvas, ctx, base, bctx, tex, dirty, baseDirty }; base: the marks without the one being written
     this.fine = new Set(); // the pages drawn finer
@@ -544,6 +550,15 @@ export class InkLayer {
       st: tilt,
     };
     this.last = { page, at: performance.now() };
+    // the session a stroke belongs to: same tool, same colour, same page, and not put away since
+    const key = `${page}|${tool}|${(stroke.c || []).join(',')}|${stroke.g || ''}`;
+    if (key !== this.sessionKey) {
+      this.sessionKey = key;
+      this.session++;
+      this.sessionAt = Date.now();
+    }
+    stroke.session = this.session;
+    stroke.sat = this.sessionAt; // when the note began, which is the note's time
     const l = this.layers.get(page);
     if (l && !l.base) {
       this.keepBase(l);
@@ -664,6 +679,11 @@ export class InkLayer {
     this.marks.set(page, []);
     this.invalidate(page);
     this.save(page);
+  }
+
+  /** The tool is put away, changed, or she has left the page: the next stroke begins a new note. */
+  endSession() {
+    this.sessionKey = null;
   }
 
   /** Something was done that can be undone. */

@@ -2657,3 +2657,10 @@ body[data-mode='reading'] #empty {
 .margin-point {
   margin: 10px 0 0 27px;
 }
+
+.rows.notes .when {
+  font: 400 11px/1 var(--ui);
+  color: var(--text3, #8a8378);
+  white-space: nowrap;
+  margin-left: 6px;
+}

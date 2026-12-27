@@ -24,7 +24,8 @@ const NEAR = `uniform highp sampler2D src;
 uniform vec2 k;
 uniform float left;
 uniform float stride;
-float h(ivec2 p) { return texelFetch(src, ivec2(((p.x + ${NEAR_N}) % ${NEAR_N}) * int(stride) + int(left), ((p.y + ${NEAR_N}) % ${NEAR_N}) * int(stride)), 0).r; }
+uniform float size;
+float h(ivec2 p) { int n = int(size); return texelFetch(src, ivec2(((p.x + n) % n) * int(stride) + int(left), ((p.y + n) % n) * int(stride)), 0).r; }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec2 s = vec2(h(p + ivec2(1, 0)) - h(p - ivec2(1, 0)), h(p + ivec2(0, 1)) - h(p - ivec2(0, 1)));
@@ -89,6 +90,7 @@ export class PaperMaps {
       t.texture.generateMipmaps = true;
       return t;
     };
+    this.level = 1; // (1: the fibres at reading zoom's density, 2: the source's own, for reading close)
     this.near = map(NEAR_N);
     this.far = map(512);
     this.cockle = map(256);
@@ -145,6 +147,21 @@ export class PaperMaps {
     }
   }
 
+  /**
+   * The fibres at the density the view is showing: 1 for reading zoom, 2 for close reading. Zooming in must reveal more
+   * of the paper, not a stretched copy of what was already drawn, so the map is made again at the finer density.
+   */
+  detail(level) {
+    const want = level >= 2 ? 2 : 1;
+    if (this.level === want) return;
+    this.level = want;
+    const type = this.type;
+    if (!type) return;
+    Promise.resolve(this.pictures.get(type)).then((img) => {
+      if (img && this.type === type) this.make(type, img);
+    }).catch(() => {});
+  }
+
   /** The graphics were reset: what was drawn is gone. */
   restore() {
     const type = this.type;
@@ -185,9 +202,13 @@ export class PaperMaps {
     }
     const n = img.skin ? 2048 : r.flecks ? 1024 : 512;
     if (this.far.width !== n) this.far.setSize(n, n);
-    // (a step between texels now spans NEAR_STRIDE source pixels, so the slope it stands for is that much steeper)
-    const kn = new THREE.Vector2(k.x * NEAR_STRIDE, k.y);
-    this.pass(NEAR, { src: { value: src }, k: { value: kn }, left: { value: img.skin ? 2048 : 0 }, stride: { value: NEAR_STRIDE } }, this.near);
+    // (the fibres at the density the screen is showing: coarse enough to be crisp at reading zoom, the source's own
+    // when she reads close — and a step between texels spans `stride` source pixels, so the slope is that much steeper)
+    const nearN = this.level >= 2 ? 1024 : NEAR_N;
+    const nearStep = this.level >= 2 ? 1 : NEAR_STRIDE;
+    if (this.near.width !== nearN) this.near.setSize(nearN, nearN);
+    const kn = new THREE.Vector2(k.x * nearStep, k.y);
+    this.pass(NEAR, { src: { value: src }, k: { value: kn }, left: { value: img.skin ? 2048 : 0 }, stride: { value: nearStep }, size: { value: nearN } }, this.near);
     this.pass(img.skin ? SKIN : FAR, { src: { value: src }, k: { value: k }, size: { value: n } }, this.far);
     src.dispose();
     this.type = type;

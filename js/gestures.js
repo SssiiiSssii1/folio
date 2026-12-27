@@ -416,6 +416,8 @@ export class Gestures {
 
   /** at: when it happened (a busy device may only get to it later). */
   tap(x, y, type, at) {
+    // a note waiting for the spot it goes on: this tap is that spot, and nothing else
+    if (this.app.ui && this.app.ui.takeSpot && this.app.ui.takeSpot(x, y)) return;
     // a flag first (its first tap only raises it, see App.flagTap)
     const fl = this.pickFlag(x, y);
     if (fl) {

@@ -383,6 +383,7 @@ body[data-mode='shelf'] #bar-name {
 #tr-chip svg {
   width: 17px;
   height: 17px;
+}
 
 #rb-hand {
   margin-left: 6px;
@@ -409,6 +410,7 @@ body[data-mode='shelf'] #bar-name {
   height: 22px;
   margin: -11px 0 0 -11px;
   opacity: 0.82;
+}
 
 /* (they are cut off at the tray's foot: so would a frame round them be) */
 .tray-tools button:focus-visible {
@@ -2060,8 +2062,6 @@ body[data-mode='reading'] #empty {
   }
 
   /* (the reading glass stays: it is the only way out of the mode, and a mode with no way out is a trap) */
-  #tray :is(#rb-prev, #rb-next) {
-
   #tray :is(#rb-prev, #rb-next, #rb-mag, #rb-hand) {
 
     display: none;
@@ -2868,6 +2868,7 @@ body[data-mode='reading'] #empty {
   font: 500 12px/1.2 var(--ui);
   color: var(--text2);
   letter-spacing: 0.02em;
+}
 
 /* the catalogue */
 .strips {

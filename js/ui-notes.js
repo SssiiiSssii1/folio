@@ -435,7 +435,7 @@ export class NotesUI {
       return true;
     }
     // (the colour and the pointer as they stand now: she may have picked them after choosing the spot)
-    const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v, handC: this.handC || this.spotFor.handC, handPointer: this.handPointer == null ? this.spotFor.handPointer : this.handPointer };
+    const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'free', handU: hit.u, handV: hit.v, handC: this.handC || this.spotFor.handC, handPointer: this.handPointer == null ? true : this.handPointer };
     this.spotFor = null;
     r.spotPicking = false;
     this.openNote(note);
@@ -609,7 +609,9 @@ export class NotesUI {
         const moved = fit.moved > 0.012;
         if (moved) note.handRef = { u: fit.tap.u, v: fit.tap.v };
         else delete note.handRef;
-        const want = this.handPointer == null ? moved : !!this.handPointer;
+        // (what the sheet shows is what it gets: the box is the truth, and for a note that had to move it starts on)
+        const box = $('note-point');
+        const want = box ? box.checked : this.handPointer == null ? moved : !!this.handPointer;
         if (want && note.handRef) note.handPointer = true;
         else delete note.handPointer;
       } else {

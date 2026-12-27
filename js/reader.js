@@ -881,6 +881,8 @@ export class Reader {
 
   goToPage(page) {
     if (!this.active) return;
+    // (leaving the page ends the note in hand)
+    if (this.ink && this.ink.endSession) this.ink.endSession();
     page = clamp(page, firstInside(this.d.from), this.d.pages);
     this.jumpTo(this.spreadWith(page), this.sideWith(page));
   }
@@ -972,6 +974,8 @@ export class Reader {
   // =============================================================== tools & bar
   setTool(tool) {
     this.tool = this.tool === tool ? null : tool;
+    // (a tool taken up, put away or swapped ends the note in hand: the next stroke starts a new one)
+    if (this.ink && this.ink.endSession) this.ink.endSession();
     if (!this.tool) this.app.ui.toggleInkPop(false);
     this.hover.target = 0;
     this.dropPicked();

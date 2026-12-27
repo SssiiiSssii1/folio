@@ -1328,11 +1328,22 @@ class App {
     // (a rotation arrives as a burst of resize events, and a fit per event is a fit per frame of the animation: one
     //  fit, on the next frame after the last event, is what a rotation needs)
     let resizing = 0;
-    window.addEventListener('resize', () => {
-      // (a rotation arrives as a burst of resize events; one fit, once the burst has stopped, is what it needs)
+    const refit = () => {
       clearTimeout(resizing);
-      resizing = setTimeout(() => this.resize(), 60);
-    });
+      resizing = setTimeout(() => {
+        this.resize();
+        // and once more a moment later: a phone turned on its side can report its new size only after the turn has
+        // finished, and the event that brought the old numbers is the only one we hear
+        clearTimeout(this.resizeAgain);
+        this.resizeAgain = setTimeout(() => this.resize(), 260);
+      }, 60);
+    };
+    window.addEventListener('resize', refit);
+    // (a phone turned says so in more than one way, and which of them arrives first is its own business: any of them
+    //  is worth a look, and resize() itself does nothing when nothing has changed)
+    window.addEventListener('orientationchange', refit);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
+    if (window.screen && window.screen.orientation) window.screen.orientation.addEventListener('change', refit);
     // moved to another screen: the same size, but other pixels
     const watch = () =>
       matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watch()), { once: true });

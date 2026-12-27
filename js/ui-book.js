@@ -351,6 +351,14 @@ export class BookUI {
   onText() {
     if (this.panelMode === 'book' && this.app.reader.search) this.showFinds(true);
     this.syncFinder();
+    // (the page's words have arrived: a drawn mark's entry can now be the passage it encloses, with the passage's own
+    // words for a caption, instead of the picture it fell back on while there were no words to be had)
+    const pane = this.panelBody && this.panelBody.querySelector ? this.panelBody.querySelector('[data-pane="notes"]') : null;
+    if (!pane || !pane.childElementCount) return;
+    clearTimeout(this._notesRefresh);
+    this._notesRefresh = setTimeout(() => {
+      if (this.panelBody && this.panelBody.querySelector('[data-pane="notes"]') === pane && pane.childElementCount) this.fillNotes(pane);
+    }, 500);
   }
 
   /** The finds to step through, over the page while the panel is shut. */
@@ -562,57 +570,50 @@ export class BookUI {
       if (!x.color) {
         // A drawing round a passage is an excerpt: snap its outline to the lines it covers, take their words, and show
         // the piece of the page with those words under it. A drawing round nothing with text stays a drawing.
-        const draw = () => {
-          const said = 'A drawing on the page';
-          slot.innerHTML = `<span class="ink-say">${said}</span>`;
-          const c = document.createElement('canvas');
-          slot.prepend(c);
-          scrap(c, x, ink.aspect);
-        };
-        // the words were kept with the stroke when the page's text was read (words.js: fillStrokeWords): use them, and
-        // do not depend on the text being in hand at this moment
-        const kept = x.strokes
-          .map((s) => s.t)
-          .filter(Boolean)
-          .join(' ')
-          .replace(/(\p{L})[-\u00ad¬] (?=\p{Ll})/gu, '$1');
-        const snap = (t) => {
-          const lines = (t && t.lines ? t.lines : []).filter((l) => over(l, x));
-          if (!lines.length) return draw();
-          const rect = {
-            x0: Math.min(...lines.map((l) => l.x0)),
-            x1: Math.max(...lines.map((l) => l.x1)),
-            y0: Math.min(...lines.map((l) => l.y0)),
-            y1: Math.max(...lines.map((l) => l.y1)),
-          };
-          const words = lines
-            .map((l) => t.str.slice(l.a, l.b).trim())
-            .filter(Boolean)
-            .join(' ')
-            .replace(/(\p{L})[-\u00ad¬] (?=\p{Ll})/gu, '$1');
-          if (!words) return draw();
-          x.snap = rect;
-          x.text = words;
-          const c = document.createElement('canvas');
+        // Even with no words in hand, what she wants to see is the page inside the loop, not a loop on nothing: the
+        // crop of the page the stroke encloses, with her ink on it. The words, when they come, tighten the crop to the
+        // lines it covers and become its caption.
+        // What she sees for a drawing is the piece of the page it encloses, with her ink on it: a loop round a passage
+        // shows the passage, circled. The crop is the stroke's own boundary (so the loop is in the picture), and the
+        // lines the loop covers become its caption - taken from the page's logical text, never from the shaped glyphs
+        // kept on the stroke for search and export.
+        const draw = (words) => {
           slot.innerHTML = '';
-          slot.prepend(c);
-          scrapPage(c, { ...x, snap: rect }, r, ink.aspect);
-          tools.hidden = false;
-        };
-        if (kept) {
-          // the words are kept on the mark (for search, copy and export) but what she sees is the passage itself: the
-          // page cropped to the mark, her ink on it, words and all - one picture, nothing written out beneath it
-          x.text = kept;
           const c = document.createElement('canvas');
-          slot.innerHTML = '';
           slot.prepend(c);
           scrapPage(c, x, r, ink.aspect);
-          tools.hidden = false;
-        } else if (r.text) {
+          if (words) {
+            slot.append(said(words));
+            tools.hidden = false;
+          }
+        };
+        const kept = logical(
+          x.strokes
+            .map((s) => s.t)
+            .filter(Boolean)
+            .join(' ')
+            .replace(/(\p{L})[-\u00ad\u00ac] (?=\p{Ll})/gu, '$1'),
+        );
+        if (kept) x.text = kept; // (for search, copy and the export - not for the caption)
+        const snap = (t) => {
+          const lines = (t && t.lines ? t.lines : []).filter((l) => over(l, x));
+          const words = lines.length
+            ? logical(
+                lines
+                  .map((l) => t.str.slice(l.a, l.b).trim())
+                  .filter(Boolean)
+                  .join(' ')
+                  .replace(/(\p{L})[-\u00ad\u00ac] (?=\p{Ll})/gu, '$1'),
+              )
+            : '';
+          if (words) x.text = words;
+          draw(words);
+        };
+        if (r.text) {
           const t = r.text.words(x.page, snap);
           if (t) snap(t);
-          else draw();
-        } else draw();
+          else draw('');
+        } else draw('');
       } else if (x.strokes.every((s) => s.t != null)) say(null);
       else {
         const t = r.text.words(x.page, say);
@@ -930,6 +931,26 @@ export class BookUI {
   }
 }
 
+/**
+ * The page's words as text a person reads. The text layer hands back shaped glyphs in visual order (Arabic comes out
+ * reversed and in presentation forms), so they are put back into letters and into reading order before they are shown,
+ * copied or exported.
+ */
+function logical(str) {
+  const s = String(str || '');
+  if (!/[\u0591-\u07FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(s)) return s.normalize('NFKC');
+  return [...s.normalize('NFKC')].reverse().join('');
+}
+
+/** The page's own words, as the caption under a mark's picture: two lines of them, never a label about the mark. */
+function said(words) {
+  const el = document.createElement('span');
+  el.className = 'ink-say words';
+  const t = String(words || '').replace(/\s+/g, ' ').trim();
+  el.textContent = t.length > 120 ? `${t.slice(0, 118)}…` : t;
+  return el;
+}
+
 /** When a mark was made, as a reader wants to read it: the time today, the day too once it is another day. */
 function when(ms) {
   if (!ms) return '';
@@ -984,7 +1005,9 @@ async function cutOut(note, reader, width) {
  */
 async function scrapPage(cv, note, reader, aspect) {
   const box = note.snap || note;
-  const pad = 0.012;
+  // (room round the mark: a loop is drawn on its own boundary, so without the margin its stroke would fall outside the
+  // picture and the row would show a passage with no loop round it)
+  const pad = 0.022;
   const x0 = Math.max(0, box.x0 - pad);
   const y0 = Math.max(0, box.y0 - pad * aspect);
   const w = Math.max(0.01, Math.min(1, box.x1 + pad) - x0);

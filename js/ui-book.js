@@ -1059,12 +1059,7 @@ async function scrapPage(cv, note, reader, aspect) {
   const enc = (note.lines || []).filter((l) => l.x0 != null);
   for (const l of enc) if (y0 > l.y0 && y0 < l.y1) y0 = Math.max(0, l.y0 - 0.004);
   // (a line box ends at the baseline and the tails hang below it, so the last line gets room under its own box)
-  if (enc.length) y1 = Math.min(1, Math.max(y1, Math.max(...enc.map((l) => l.y1)) + 0.016));
-  // and an edge just above the next line shows the tops of its letters instead: stop in the gap, not in the ink
-  for (const l of note.nearLines || []) {
-    if (l.x0 == null) continue;
-    if (l.y0 >= y1 && l.y0 - y1 < 0.012) y1 = Math.max(y0 + 0.02, l.y0 - 0.003);
-  }
+  if (enc.length) y1 = Math.min(1, Math.max(y1, Math.max(...enc.map((l) => l.y1)) + 0.020));
   const w = Math.max(0.01, x1 - x0);
   const h = Math.max(0.01, y1 - y0);
   // (as wide as the row, and no taller than it - the same sizing the drawing thumbnails use)

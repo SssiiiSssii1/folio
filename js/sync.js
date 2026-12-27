@@ -14,7 +14,7 @@ import * as drive from './sync-drive.js';
 import { BOOK, NOTE, PAGE, VOICE, WORD, hash, makeState, mergeAll, strokeKeys } from './sync-core.js';
 
 /** The OAuth client of Folio's own Google account. Filled in when the account exists; an empty one asks her for it. */
-export const CLIENT_ID = '';
+export const CLIENT_ID = '829623781383-iielsm3sa0d8o963h5njmpa4tifemalp.apps.googleusercontent.com';
 
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DB = 'folio-sync';

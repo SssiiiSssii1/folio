@@ -616,6 +616,7 @@ export class BookUI {
               y0: Math.min(x.y0, ...lines.map((l) => l.y0)),
               y1: Math.max(x.y1, ...lines.map((l) => l.y1)),
             };
+            x.lines = lines; // (the crop keeps these whole, never cutting one in half)
           }
           draw(words);
         };
@@ -1048,10 +1049,19 @@ async function scrapPage(cv, note, reader, aspect) {
   // (room round the mark: a loop is drawn on its own boundary, so without the margin its stroke would fall outside the
   // picture and the row would show a passage with no loop round it)
   const pad = 0.022;
-  const x0 = Math.max(0, box.x0 - pad);
-  const y0 = Math.max(0, box.y0 - pad * aspect);
-  const w = Math.max(0.01, Math.min(1, box.x1 + pad) - x0);
-  const h = Math.max(0.01, Math.min(1, box.y1 + pad * aspect) - y0);
+  let x0 = Math.max(0, box.x0 - pad);
+  let y0 = Math.max(0, box.y0 - pad * aspect);
+  let x1 = Math.min(1, box.x1 + pad);
+  let y1 = Math.min(1, box.y1 + pad * aspect);
+  // An edge that lands in the middle of a printed line leaves a sliver of it in the picture - the tops of the next
+  // line's letters under the writing, or a cut letter at the top. So an edge that would cut a line goes past it.
+  for (const l of note.lines || []) {
+    if (l.x0 == null) continue;
+    if (y0 > l.y0 && y0 < l.y1) y0 = Math.max(0, l.y0 - 0.004);
+    if (y1 > l.y0 && y1 < l.y1) y1 = Math.min(1, l.y1 + 0.004);
+  }
+  const w = Math.max(0.01, x1 - x0);
+  const h = Math.max(0.01, y1 - y0);
   // (as wide as the row, and no taller than it - the same sizing the drawing thumbnails use)
   const page = Math.min(560, 284 / w, (110 * aspect) / h);
   const dpr = Math.min(2, window.devicePixelRatio || 1);

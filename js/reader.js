@@ -196,7 +196,10 @@ export class Reader {
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
     this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
-    this.ink.load().then(() => this.refreshAllLeafTextures());
+    this.ink.load().then(() => {
+      this.refreshAllLeafTextures();
+      if (this.app.ui && this.app.ui.syncHand) this.app.ui.syncHand();
+    });
     this.placeLightFrame();
     this.measureView();
     this.computeTexHeight();
@@ -1118,7 +1121,13 @@ export class Reader {
     }
     this.computeTexHeight();
     this.app.shelf.openGapWidth = this.computeGapWidth();
-    if (this.phase === 'reading') this.prefetchSpread(this.s, 1); // (a larger window wants finer pages)
+    // A larger window wants finer pages, but not before this turn has been drawn: the finer page is a page rendered, and
+    // a page rendered holds everything up (the buffer is already the new shape; a long render here is what left the book
+    // drawn at the old screen's shape for a moment after the turn). So the page in hand is shown first, at what there is.
+    if (this.phase === 'reading') {
+      clearTimeout(this._finerT);
+      this._finerT = setTimeout(() => this.phase === 'reading' && this.prefetchSpread(this.s, 1), 300);
+    }
   }
 
 

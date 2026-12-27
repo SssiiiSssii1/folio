@@ -5,6 +5,8 @@ import * as store from './store.js';
 import { clamp } from './anim.js';
 import { $, esc } from './ui-common.js';
 import * as voice from './voice.js';
+import { inkSettings } from './ink.js';
+import * as hand from './hand.js';
 
 const newId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const mmss = (ms) => {
@@ -28,6 +30,12 @@ export class NotesUI {
         <div class="sheet-head"><h2 id="note-title">New note</h2><button type="button" class="ib" id="note-close" aria-label="Close"></button></div>
         <p class="sheet-quote" id="note-quote" hidden dir="auto"></p>
         <textarea id="note-text" dir="auto" rows="5" placeholder="Write what you think…" autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
+        <div class="note-margin">
+          <label class="margin-pick"><input type="checkbox" id="note-hand"><span>Write it in the margin, in a hand</span></label>
+          <div class="margin-size" id="note-size" role="group" aria-label="How large" hidden>
+            <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
+          </div>
+        </div>
         <div class="note-voice">
           <button type="button" class="btn" id="note-rec">Record</button>
           <span class="quiet" id="note-rec-state"></span>
@@ -67,6 +75,26 @@ export class NotesUI {
     if (rec) {
       rec.innerHTML = ICON.voice;
       rec.addEventListener('click', () => this.recordHere());
+    }
+    // (the margin: what she types is written in the book's margin in a hand, and stays a note like any other)
+    const handBox = $('note-hand');
+    const sizeRow = $('note-size');
+    if (handBox && sizeRow) {
+      this.handSize = 'm';
+      handBox.addEventListener('change', () => {
+        sizeRow.hidden = !handBox.checked;
+      });
+      sizeRow.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-size]');
+        if (!b) return;
+        this.handSize = b.dataset.size;
+        for (const x of sizeRow.querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x === b));
+      });
+    }
+    const handBtn = $('rb-hand');
+    if (handBtn) {
+      handBtn.innerHTML = ICON.mark;
+      handBtn.addEventListener('click', () => this.marginNoteHere());
     }
     const dots = document.createElement('div');
     dots.id = 'note-dots';
@@ -339,6 +367,16 @@ export class NotesUI {
     this.openNote({ page: r.pageHere(), u: 0.5, v: 0.5 });
   }
 
+  /** The writing tool in the tray: a note that is written in the margin, in a hand, from the start. */
+  marginNoteHere() {
+    const r = this.app.reader;
+    if (!r.isOpen || r.phase !== 'reading') {
+      this.toast('Open a book first', 2200);
+      return;
+    }
+    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true });
+  }
+
   openNote(draft = {}) {
     const r0 = this.app.reader;
     const d = {
@@ -352,6 +390,10 @@ export class NotesUI {
       madeAt: draft.madeAt,
       voiceId: draft.voiceId,
       voiceIds: draft.voiceIds,
+      hand: !!draft.hand,
+      handSize: draft.handSize || 'm',
+      handC: draft.handC,
+      handV: draft.handV,
     };
     if (!d.bookId) {
       this.toast('Open a book first', 2200);
@@ -378,6 +420,14 @@ export class NotesUI {
           this.renderVoices();
         })
         .catch(() => {});
+    }
+    // (in the margin, or not: and how large)
+    const box = $('note-hand');
+    if (box) {
+      box.checked = !!d.hand;
+      $('note-size').hidden = !d.hand;
+      this.handSize = d.handSize || 'm';
+      for (const x of $('note-size').querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x.dataset.size === this.handSize));
     }
     $('note-del').hidden = !d.id;
     this.noteSheet.hidden = false;
@@ -437,6 +487,21 @@ export class NotesUI {
       delete note.voiceIds;
       delete note.voiceId;
     }
+    // in the margin: where it stands, how large, and in which of her inks — worked out now, so it never moves under her
+    const inMargin = $('note-hand') && $('note-hand').checked && !!text;
+    if (inMargin) {
+      const aspect = (this.app.reader.meta && this.app.reader.meta.aspect) || 0.72;
+      const others = (await this.writtenNotes(note.bookId)).filter((o) => o.id !== note.id);
+      note.hand = true;
+      note.handSize = this.handSize || note.handSize || 'm';
+      note.handC = note.handC || inkSettings.penColor().rgb;
+      note.handV = hand.handPlacement(others, note, aspect);
+    } else {
+      delete note.hand;
+      delete note.handSize;
+      delete note.handC;
+      delete note.handV;
+    }
     this.voices = [];
     this.voiceGone = [];
     this.renderVoices();
@@ -468,6 +533,7 @@ export class NotesUI {
   /** The page it is on, and the panel, show it as it is now. */
   afterNotesChanged(page) {
     this.placeNoteDots();
+    this.syncHand();
     if (this.panelMode === 'book') {
       const box = this.panelBody && this.panelBody.querySelector('[data-pane="notes"]');
       if (box && box.innerHTML) this.fillNotes(box);
@@ -497,6 +563,19 @@ export class NotesUI {
     }
   }
 
+  /**
+   * Her margin notes, drawn into the page's own ink (ink.js, hand.js): the same note, the same writing, whether the page
+   * is on the screen, in a screenshot or in the PDF she shares. Called when the book opens and whenever a note changes.
+   */
+  async syncHand() {
+    const r = this.app.reader;
+    if (!r || !r.isOpen || !r.meta || !r.ink) return;
+    const list = await this.writtenNotes(r.meta.id);
+    await hand.ready().catch(() => {});
+    if (!r.isOpen || !r.ink) return;
+    r.ink.setHand(hand.handStrokes(list));
+  }
+
   /** The notes on the pages in view, as marks over the paper. */
   async placeNoteDots() {
     const dots = this.noteDots;
@@ -521,7 +600,11 @@ export class NotesUI {
     dots.dataset.key = key;
     const parts = [];
     here.forEach((n, i) => {
-      // (in the margin beside the line it belongs to: never over the words)
+      // (in the margin beside the line it belongs to: never over the words; a note that is written in the margin keeps
+      //  its own mark at the page's edge, clear of the writing)
+      // (a note written in the margin is its own mark on the page: the writing is there to be seen, and a second mark
+      //  over it would only cover it. It is still in the notes tab, one tap from its page.)
+      if (n.hand) return;
       const u = 0.945;
       const v = n.u == null ? 0.07 : (n.v ?? 0.5);
       const q = r.pagePx(n.page, u, v);
@@ -544,7 +627,7 @@ export class NotesUI {
       .map(
         (n) => `<li class="written"><button type="button" class="w" data-note-open="${esc(n.id)}">
             ${n.quote ? `<q dir="auto">${esc(n.quote.length > 160 ? n.quote.slice(0, 157) + '…' : n.quote)}</q>` : ''}
-            <span class="t" dir="auto">${voiceIdsOf(n).length ? ICON.voice + ' ' : ''}${esc(n.text)}</span>
+            <span class="t" dir="auto">${n.hand ? ICON.mark + ' ' : ''}${voiceIdsOf(n).length ? ICON.voice + ' ' : ''}${esc(n.text)}</span>
             <span class="n">${esc(r.isOpen ? r.pageName(n.page) : n.page)}</span></button></li>`,
       )
       .join('');

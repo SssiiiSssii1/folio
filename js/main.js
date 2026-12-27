@@ -10,18 +10,20 @@ import { Stage } from './stage.js';
 import { LampShow } from './lampshow.js';
 import { Titles } from './titles.js';
 import { edgesPicture } from './bookmats.js';
-import { loadBindings, setDefaultBinding } from './binding.js';
+import { defaultBinding, loadBindings, setDefaultBinding } from './binding.js';
+import { ICON } from './icons.js';
 import { restyleBookMaterials } from './book3d.js';
 import { UI } from './ui.js';
 import { Loupe } from './loupe.js';
 import * as store from './store.js';
 import { makeBackup, openBackup, restoreBackup } from './backup.js';
 import { importFiles, exportAnnotated, folderShelves, filesFromDrop } from './library.js';
-import { fromFor, fromOf, relay } from './leaves.js';
-import { openPdf, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
-import { COVER_V, coverCut, judgeCover } from './cover.js';
+import { fromFor, fromOf, pagesFor, realPage, relay } from './leaves.js';
+import { turnAround } from './turned.js';
+import { canvasToBlob, openPdf, turnedDoc, renderPageToCanvas, samplePages, TONE_V } from './pdfdoc.js';
+import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
 import { GROUPS, ORDERS, layout as arrangeLayout, sortBooks, loadShelves, saveShelves, reconcileShelves, newShelfId, seedManualOrder, orderBetween } from './arrange.js';
-import { chooseLook, hexToRgb, luminance } from './textures.js';
+import { chooseLook, coverPicture, hexToRgb, luminance } from './textures.js';
 import { PaperMaps } from './papermaps.js';
 import { resetBook } from './textbook.js';
 import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, loadLivingWear, saveLivingWear, loadStrongThrough, saveStrongThrough } from './paper.js';
@@ -29,15 +31,19 @@ import { clamp, lerp } from './anim.js';
 import { zip } from './zip.js';
 
 const DEG = Math.PI / 180;
+
 // The finest a screen is drawn at. A phone's screen is 3 pixels to the point; drawing the scene at fewer, as it used
 // to (2), leaves the browser to stretch every pixel of it over 1.5 of the screen's own — the pages come out soft, and
 // no amount of sharpening the page's picture can undo that.
 const DPR_MAX = 3;
+/** How long a book stays in the bin before it is gone for good (days). */
+const BIN_DAYS = 30;
 /** How long a recording is, as a reader says it: 0:07, 1:42. */
 const clock = (ms) => {
   const s = Math.max(0, Math.round((ms || 0) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
+
 const FOV = 18;
 
 /** Two colours the same but for rounding? */
@@ -150,6 +156,7 @@ class App {
     this.bindInput();
     await this.loadLibrary();
     this.lighting.restore(); // the room light left on last time
+    this.emptyBin();
     this.ui.syncLight(this.lighting);
     store.persist();
     requestAnimationFrame((t) => this.frame(t));
@@ -330,18 +337,21 @@ class App {
     let kept = false;
     const r = this.reader;
     const open = r.isOpen && r.meta.id === meta.id;
-    if (meta.cut == null && fromFor(meta) > 1) {
+    const out = meta.turned ? pagesFor(meta) < meta.turned : fromFor(meta) > 1;
+    if (meta.cut == null && out) {
       // (you wrote on page 1: it stays inside too)
       const marks = open ? r.ink.marks : await store.getMarks(meta.id).catch(() => new Map());
-      if ((marks.get(1) || []).length) {
+      if ((marks.get(realPage(meta, 1)) || []).length) {
         meta.cut = 1;
         kept = true;
       }
     }
     const to = fromFor(meta);
-    if (to === fromOf(meta) || (open && r.phase !== 'reading')) return kept; // (one just being opened: once it is shut)
+    const pages = pagesFor(meta);
+    if ((to === fromOf(meta) && pages === meta.pages) || (open && r.phase !== 'reading')) return kept; // (one just being opened: once it is shut)
+    meta.pages = pages;
     relay(meta, to);
-    if (open) r.relaid(to);
+    if (open) r.relaid(to, pages);
     else this.shelf.relaid(meta);
     return true;
   }
@@ -379,7 +389,7 @@ class App {
           doc = await openPdf(await blob.arrayBuffer());
           if (unsure(m)) await this.judge(m, doc);
           if (m.pageTone && m.inner != null) continue;
-          const { tone, inner } = await samplePages(doc, fromOf(m));
+          const { tone, inner } = await samplePages(m.turned ? turnedDoc(doc) : doc, fromOf(m));
           // the library may have been reloaded meanwhile: write to the book as it is now
           const cur = this.metas.find((x) => x.id === m.id);
           if (!cur) continue;
@@ -649,6 +659,29 @@ class App {
     }
   }
 
+  /** Read a PDF from right to left, or no more. Lying open, it stays open where you are. */
+  async turnBook(id) {
+    const r = this.reader;
+    const meta = () => (r.isOpen && r.meta.id === id ? r.meta : this.metas.find((m) => m.id === id));
+    while (r.isOpen && r.phase !== 'reading') await new Promise((ok) => setTimeout(ok, 120));
+    const open = r.isOpen && r.meta.id === id;
+    if (open) r.hold();
+    try {
+      const m = meta();
+      const marks = open ? r.ink.marks : await store.getMarks(id);
+      await store.turnBook(m, turnAround(m, marks));
+      const same = this.metas.find((x) => x.id === id);
+      if (same && same !== m) Object.assign(same, m);
+    } finally {
+      if (open) await r.reopen();
+    }
+    if (!open) {
+      const cur = this.currentMeta();
+      this.arrange(cur && cur.id);
+      this.invalidate();
+    }
+  }
+
   /** Papers changed: page blocks recoloured, and books whose paper got thicker or thinner rebuilt. */
   repaper() {
     if (this.reader.isOpen) {
@@ -757,6 +790,18 @@ class App {
     this.relayout();
   }
 
+  /** Several books onto one shelf at once (null: on none). */
+  async shelve(metas, shelfId) {
+    const s = this.shelves.find((x) => x.id === shelfId);
+    for (const m of metas) {
+      if ((m.shelf || null) !== (s ? s.id : null)) m.section = null;
+      m.shelf = s ? s.id : null;
+      m.shelfName = s ? s.name : null;
+    }
+    await store.putBooks(metas);
+    this.relayout(metas[0].id);
+  }
+
   /** Put a book on one of your shelves (null: on none). One shelf per book. */
   async setBookShelf(meta, shelfId, section = null) {
     const s = this.shelves.find((x) => x.id === shelfId);
@@ -810,7 +855,7 @@ class App {
 
   currentMeta() {
     if (this.reader.isOpen) return this.reader.meta;
-    const e = this.shelf.entries[this.shelf.selected];
+    const e = this.shelf.entries[this.shelf.front];
     return e ? e.meta : null;
   }
 
@@ -819,25 +864,37 @@ class App {
     // its paper's maps, ready by the time it opens: once you've rested on it a moment (not for every book scrolled
     // past, nor at launch)
     clearTimeout(this.paperPrepT);
-    const type = this.paperFor(entry.meta).type;
-    this.paperPrepT = setTimeout(() => this.shared.paper.prepare(type), 2500);
+    this.paperPrepT = setTimeout(() => {
+      const paper = this.paperFor(entry.meta);
+      this.shared.paper.prepare(paper.type);
+      this.reader.warmPaper(paper);
+    }, 2500);
     if (this.theme === 'color') this.setTheme(entry.look);
   }
 
   /** The theme's colours, or a book's ('color'). */
   setTheme(look, now = false) {
-    this.ui.setTheme(this.theme);
-    this.palette.set(this.theme, look, now);
+    // (dark pages want a dark room: while you read, the wall and the bars are black too, unless you choose another then)
+    const reading = this.reader && this.reader.isOpen && this.reader.phase !== 'closing';
+    const theme = reading && this.lighting.dark && !this.ownWall ? 'dark' : this.theme;
+    this.ui.setTheme(theme);
+    this.palette.set(theme, look, now);
     this.invalidate();
   }
 
   /** The wall: plaster ('light'), black ('dark'), or the colour of the book you are at ('color'). */
   setWall(theme) {
     this.theme = theme;
+    this.ownWall = this.reader.isOpen;
     setPref('theme', theme);
+    this.reTheme();
+    this.shelf.setPlank(this.plank, this.theme === 'dark');
+  }
+
+  /** A book has been opened or shut, or its pages turned dark or light. */
+  reTheme() {
     const e = this.shelf.entries[this.shelf.selected];
     this.setTheme(this.reader.isOpen ? this.reader.entry.look : e && e.look);
-    this.shelf.setPlank(this.plank, this.theme === 'dark');
   }
 
   selectBook(id) {
@@ -847,13 +904,14 @@ class App {
 
   openSelected() {
     if (this.reader.isOpen || !this.shelf.entries.length) return;
-    const e = this.shelf.entries[this.shelf.selected];
+    const i = this.shelf.front;
+    const e = this.shelf.entries[i];
     if (!e) return;
     this.ui.closePanel();
-    if (Math.abs(this.shelf.p - this.shelf.selected) > 0.02 || Math.abs(e.yaw) > 0.05) {
+    if (Math.abs(this.shelf.p - i) > 0.02 || Math.abs(e.yaw) > 0.05) {
       // let the book finish turning face-out first
       this.pending = { id: e.meta.id };
-      this.shelf.select(this.shelf.selected);
+      this.shelf.select(i);
       return;
     }
     this.reader.open(e);
@@ -909,11 +967,14 @@ class App {
     if (retexture) {
       this.shelf.refreshEntry(meta);
       this.titles.set(this.shelf.entries.map((e) => e.meta));
+      if (this.reader.isOpen && this.reader.meta.id === meta.id) this.reader.applyPaper(); // (its boards and endpapers, as it lies open)
     }
     this.invalidate();
   }
 
   setLook(meta, patch) {
+    // (the colour it came in stays on offer)
+    if (patch.cloth && patch.cloth !== meta.look.cloth && !meta.look.first) patch = { ...patch, first: meta.look.cloth };
     const look = { ...meta.look, ...patch };
     if (patch.cloth) {
       const dark = luminance(look.cloth) < 0.3;
@@ -933,6 +994,34 @@ class App {
     if (this.theme === 'color') this.setTheme(look);
   }
 
+  /** A picture of yours on the front board; the binding takes its colour, as it does from a printed cover. */
+  async setOwnCover(meta, file) {
+    const url = URL.createObjectURL(file);
+    let c;
+    try {
+      const im = new Image();
+      im.src = url;
+      await im.decode();
+      const k = Math.min(1, 1800 / Math.max(im.naturalWidth || 1200, im.naturalHeight || 1800));
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round((im.naturalWidth || 1200) * k));
+      c.height = Math.max(1, Math.round((im.naturalHeight || 1800) * k));
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.imageSmoothingQuality = 'high';
+      x.fillStyle = '#fff';
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(im, 0, 0, c.width, c.height);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    // (as it will be seen: cut to the board)
+    const e = this.shelf.all.get(meta.id);
+    const { cloth, ink, accent } = chooseLook(meta.id, meta.title, { ...analyseCover(coverPicture(c, e ? e.d.Wc / e.d.Hc : meta.aspect)), designed: true });
+    await store.putOwnCover(meta.id, await canvasToBlob(c, 'image/jpeg', 0.9));
+    c.width = c.height = 1;
+    this.setLook(meta, { coverMode: 'own', cloth, ink, accent });
+  }
+
   /** Its cover went outside or came back in. */
   async recover(meta) {
     if (await this.lay(meta)) await store.putBook(meta).catch(() => {});
@@ -942,19 +1031,30 @@ class App {
 
   /** Bind every book in cloth or leather, and new books too. */
   async setMaterialAll(kind) {
+    const was = defaultBinding();
+    const before = new Map(this.metas.map((m) => [m.id, m.look.material]).filter(([, k]) => (k || 'cloth') !== kind));
     setDefaultBinding(kind);
-    for (const meta of this.metas) {
-      if ((meta.look.material || 'cloth') === kind) continue;
-      meta.look = { ...meta.look, material: kind };
-      const e = this.shelf.entries.find((x) => x.meta.id === meta.id);
-      if (e) {
+    if (!before.size) return;
+    const bind = async (kindOf) => {
+      const metas = this.metas.filter((m) => before.has(m.id));
+      for (const meta of metas) {
+        meta.look = { ...meta.look, material: kindOf(meta) };
+        const e = this.shelf.all.get(meta.id);
+        if (!e) continue;
         e.meta = meta;
         e.look = meta.look;
-        if (e.mats) restyleBookMaterials(e.mats, meta.look);
+        if (e.mats && meta.look.spineStyle === 'sans') this.shelf.refreshEntry(meta); // (raised bands come or go)
+        else if (e.mats) restyleBookMaterials(e.mats, meta.look);
       }
-      await store.putBook(meta);
-    }
-    this.invalidate();
+      this.invalidate();
+      await store.putBooks(metas);
+    };
+    await bind(() => kind);
+    this.ui.undoable(`${ICON.book}<b>${before.size}</b>`, `Bound anew: ${before.size}`, () => {
+      setDefaultBinding(was);
+      if (this.ui.panelMode === 'details') this.ui.closePanel();
+      return bind((m) => before.get(m.id));
+    });
   }
 
   async removeBook(meta) {
@@ -963,11 +1063,31 @@ class App {
       this.reader.close();
       return;
     }
-    await store.deleteBook(meta.id);
     const row = this.shelf.entries;
-    const idx = this.shelf.selected;
+    const idx = row.findIndex((e) => e.meta.id === meta.id);
     const next = row[idx + 1] || row[idx - 1];
+    await this.putAside([meta]);
     await this.loadLibrary(next && next.meta.id !== meta.id ? next.meta.id : null);
+  }
+
+  /** Books that go: off the shelf at once, into the bin, with everything in them. There they stay for a month. */
+  async putAside(metas) {
+    for (const m of metas) m.gone = Date.now();
+    await store.putBooks(metas);
+    this.ui.undoable(`${ICON.trash}${metas.length > 1 ? `<b>${metas.length}</b>` : ''}`, `Removed: ${metas.length === 1 ? metas[0].title : metas.length}`, () => this.unbin(metas));
+  }
+
+  /** Out of the bin again. */
+  async unbin(metas) {
+    for (const m of metas) delete m.gone;
+    await store.putBooks(metas);
+    await this.loadLibrary(metas[0].id);
+  }
+
+  /** What has been in the bin for `days` is deleted for good (0: all of it). */
+  async emptyBin(days = BIN_DAYS) {
+    const now = Date.now();
+    for (const m of await store.goneBooks().catch(() => [])) if (now - m.gone >= days * 864e5) await store.deleteBook(m.id);
   }
 
   /** Delete several books at once (the index's select mode): the open one closes first; the library reloads once. */
@@ -979,8 +1099,8 @@ class App {
       this.reader.close();
       return;
     }
-    for (const m of metas) await store.deleteBook(m.id);
     const cur = this.currentMeta();
+    await this.putAside(metas);
     await this.loadLibrary(cur && !ids.has(cur.id) ? cur.id : null);
   }
 
@@ -1266,7 +1386,8 @@ class App {
     if (t.added) parts.push(`${t.added} added`);
     if (t.skipped) parts.push(`${t.skipped} already here`);
     const n = t.failed.length;
-    if (n) parts.push(`can’t read ${t.failed.slice(0, 2).join(', ')}${n > 2 ? ` and ${n - 2} more` : ''}`);
+    const short = (f) => (f.length > 30 ? `${f.slice(0, 27)}…` : f);
+    if (n) parts.push(`can’t read ${t.failed.slice(0, 8).map(short).join(', ')}${n > 8 ? ` and ${n - 8} more` : ''}`);
     const msg = parts.join(', ') || 'Nothing new';
     this.ui.toast(msg[0].toUpperCase() + msg.slice(1), n ? 9000 : ms);
   }
@@ -1295,13 +1416,26 @@ class App {
     return this.queueImport(files.length, () => this.takeFiles(files, shelfId));
   }
 
-  async takeFiles(files, shelfId) {
+  /** A text from the catalogue: fetched, and put on the shelf like any other. step(how far); → the book, or null. */
+  async fetchBook(row, { step, signal }) {
+    const { fetchRow, sourceOf } = await import('./catalogue.js');
+    const file = await fetchRow(row, { step: (p) => step(p * 0.8), signal });
+    const shelfId = this.shelf.mode === 'case' ? this.shelf.row.shelfId : null;
+    let res = null;
+    await this.queueImport(1, async () => {
+      res = await this.takeFiles([file], shelfId, { source: sourceOf(row), title: row.title, author: row.author, sure: /^(?:archive|gutenberg|standard)$/.test(row.lib), rtl: !!row.rtl, step: (p) => step(0.8 + 0.2 * p) });
+    });
+    if (res && res.failed.length) throw Object.assign(new Error('import'), { status: 'cannot be read' });
+    return res && (res.added[0] || (res.known[0] && res.known[0].meta));
+  }
+
+  async takeFiles(files, shelfId, about = null) {
     const s = this.shelves.find((x) => x.id === shelfId);
     const res = await importFiles(
       files,
       this.metas,
-      (i, n, name) => this.ui.toast(name, 60000, (i + 0.5) / n),
-      { shelf: s ? s.id : null, shelfName: s ? s.name : null, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null },
+      (i, n, name) => (about ? about.step((i + 0.5) / n) : this.ui.toast(name, 60000, (i + 0.5) / n)),
+      { about, shelf: s ? s.id : null, shelfName: s ? s.name : null, order: this.sort === 'manual' ? Math.max(0, ...this.metas.map((m) => m.order || 0)) + 1024 : null },
     );
     this.importDone({ added: res.added.length, skipped: res.skipped.length, failed: res.failed }, 2200);
     if (res.added.length && !this.reader.isOpen) {
@@ -1311,6 +1445,7 @@ class App {
       this.metas = await store.listBooks();
       this.libraryDirty = true;
     }
+    return res;
   }
 
   toggleMagnifier() {
@@ -1375,6 +1510,19 @@ class App {
     window.addEventListener('pointerup', (e) => this.onPointerUp(e));
     window.addEventListener('pointercancel', (e) => this.onPointerUp(e));
     c.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    // is it the keyboard that goes from button to button?
+    window.addEventListener('keydown', (e) => e.key === 'Tab' && (this.tabbing = true), true);
+    window.addEventListener('pointerdown', () => (this.tabbing = this.woke = false), true);
+    window.addEventListener(
+      'click',
+      (e) => {
+        if (!this.woke) return;
+        this.woke = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
     window.addEventListener('keydown', (e) => this.onKey(e));
     // is Ctrl (⌘) really held? a pinch on a touchpad only says so (see wheelZoom)
     for (const type of ['keydown', 'keyup']) window.addEventListener(type, (e) => (this.ctrlDown = e.ctrlKey || e.metaKey), true);
@@ -1429,8 +1577,9 @@ class App {
   }
 
   onPointerDown(e) {
-    if (this.reader.isOpen && this.ui.chromeHidden && (e.clientY < 70 || e.clientY > this.height - 90) && !this.reader.hitBook(e.clientX, e.clientY)) {
+    if (this.reader.isOpen && this.ui.chromeHidden && (e.clientY < 70 || e.clientY > this.height - 90) && !this.reader.hitBook(e.clientX, e.clientY) && !this.reader.pickFlag(e.clientX, e.clientY)) {
       this.ui.pokeChrome(); // a touch at the top or bottom edge brings the bars back (but a page's corner is there to be taken hold of)
+      this.woke = true; // (it only shows them: the button that is there now isn't meant by it)
       return;
     }
     try {
@@ -1441,8 +1590,10 @@ class App {
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     const beside = this.ui.panelMode && e.pointerType !== 'mouse'; // (a tap beside a panel closes it, and turns nothing)
     if (beside) this.ui.closePanel();
-    // a touch beside a popover closes it, and does nothing else (but a pen that comes down writes at once)
-    if (this.ui.closePopovers() && !(this.reader.isOpen && this.reader.tool)) return;
+    // a touch beside a popover closes it, and does nothing else (but a pen that comes down writes at once, if it's more than a tap)
+    const shut = this.ui.closePopovers();
+    if (shut && !(this.reader.isOpen && this.reader.tool && e.pointerType === 'pen')) return;
+    this.reader.tapOnly = shut;
     if (this.lens) {
       // two fingers move and zoom the page, glass or not
       const l = this.lens;
@@ -1453,20 +1604,11 @@ class App {
       // always be turned again (a lens that took every touch left no way out of the mode at all)
       const m = this.magnifier;
       const on = m.holds(e.clientX, e.clientY);
-      this.lens = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        x0: e.clientX,
-        y0: e.clientY,
-        tap: !on,
-        dx: on ? m.target.x - e.clientX : 0,
-        dy: on ? m.target.y - e.clientY : 0,
-      };
-      if (on) {
-        m.point(e.clientX + this.lens.dx, e.clientY + this.lens.dy);
-        this.invalidate();
-      }
+
+      this.lens = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), x: e.clientX, y: e.clientY, dx: on ? m.target.x - e.clientX : 0, dy: on ? m.target.y - e.clientY : -70 };
+      m.point(e.clientX + this.lens.dx, e.clientY + this.lens.dy);
+      this.invalidate();
+
       return;
     }
     if (this.reader.isOpen) {
@@ -1492,10 +1634,13 @@ class App {
   onPointerMove(e) {
     if (this.reader.isOpen && e.pointerType === 'mouse' && !e.buttons) {
       // the mouse near the top or the bottom brings the bars; while you're close to the text, only right at the edge, and if it stays
-      const near = this.reader.zoomed;
+      const { near } = this.reader;
       clearTimeout(this.edgeT);
       if (e.clientY < (near ? 60 : 80) || e.clientY > this.height - (near ? 60 : 110)) {
-        if (near && this.ui.chromeHidden) this.edgeT = setTimeout(() => this.reader.isOpen && this.ui.pokeChrome(), 200);
+        // (with a tool in hand it may be on its way to the tool that waits there, to put it back: the tray stays away from under it)
+        const tool = this.reader.tool && this.ui.chromeHidden && e.clientY > this.height / 2;
+        if (tool && Math.abs(e.clientX - this.width / 2) < 100) clearTimeout(this.edgeT);
+        else if ((near || tool) && this.ui.chromeHidden) this.edgeT = setTimeout(() => this.reader.isOpen && this.ui.pokeChrome(), 200);
         else this.ui.pokeChrome();
       }
     }
@@ -1560,10 +1705,12 @@ class App {
 
   onPointerUp(e) {
     if (this.lens && this.lens.id === e.pointerId) {
-      const tap = this.lens.tap;
+
+      const l = this.lens;
       this.lens = null;
-      // a touch that went down away from the lens and did not move puts it away
-      if (tap && e.type !== 'pointercancel' && this.magnifier.enabled) this.toggleMagnifier();
+      // (a tap still shows or hides the bars: there is no other way to them when the page fills the screen)
+      if (e.type !== 'pointercancel' && performance.now() - l.t0 < this.tapMs && Math.hypot(e.clientX - l.x0, e.clientY - l.y0) < 10) this.ui.toggleChrome();
+
       return;
     }
     if (this.reader.isOpen) {
@@ -1662,20 +1809,31 @@ class App {
 
   onKey(e) {
     const tag = (e.target && e.target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // a button reached with Tab is pressed by Enter and Space (one that was clicked isn't in the way of either)
+    if ((e.key === 'Enter' || e.key === ' ') && this.tabbing && e.target.closest?.('button, a, summary, [role="button"]')) return;
     if (this.reader.isOpen && !READING_KEYS.has(e.key)) this.ui.pokeChrome();
+    if (/^\d$/.test(e.key) && this.ui.popped?.id === 'goto') return void document.getElementById('goto-num').focus({ preventScroll: true }); // (a page's number: it goes into its field)
     if (e.key === 'Escape') {
       if (this.ui.escape()) return;
       if (this.peek) return this.clearPeek();
+      if (this.magnifier.enabled && this.reader.isOpen) return this.toggleMagnifier();
     }
     if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) {
       if (this.metas.length) this.ui.openSearch();
       e.preventDefault();
       return;
     }
+    if (this.ui.panelMode) return; // (what lies behind an open panel isn't meant)
     const plain = !e.ctrlKey && !e.metaKey;
     if (plain && (e.key === 'l' || (e.key === 'c' && this.reader.isOpen))) {
       this.ui.toggleLightPop();
+      e.preventDefault();
+      return;
+    }
+    if (this.reader.isOpen && this.reader.phase === 'closing' && (e.key === 'Enter' || e.key === ' ')) {
+      // (on its way back to the shelf: open again as soon as it's there)
+      this.pending = { id: this.reader.meta.id };
       e.preventDefault();
       return;
     }
@@ -1749,6 +1907,22 @@ class App {
     this.invalidate();
   }
 
+  /** The camera follows zoom and pan while you read. True if it moved. */
+  aim() {
+    const cam = this.camera;
+    const { isOpen, zoom, pan } = this.reader;
+    const z = isOpen ? zoom : 1;
+    const x = this.cameraBase.x + (isOpen ? pan.x : 0);
+    const y = this.cameraBase.y + (isOpen ? pan.y : 0);
+    if (cam.zoom === z && cam.position.x === x && cam.position.y === y) return false;
+    cam.zoom = z;
+    cam.position.set(x, y, this.cameraBase.z);
+    cam.updateProjectionMatrix();
+    this.stage.stale = true;
+    this.dirty = Math.max(this.dirty, 2);
+    return true;
+  }
+
   // ================================================================= loop
   frame(tms) {
     requestAnimationFrame((t) => this.frame(t));
@@ -1787,18 +1961,8 @@ class App {
     if (this.titles.update(dt, this.shelf.p)) busy = true;
     if (this.peek) this.placePeek();
 
-    // camera: zoom/pan while reading
     const cam = this.camera;
-    const z = this.reader.isOpen ? this.reader.zoom : 1;
-    const px = this.reader.isOpen ? this.reader.pan.x : 0;
-    const py = this.reader.isOpen ? this.reader.pan.y : 0;
-    if (cam.zoom !== z || cam.position.x !== this.cameraBase.x + px || cam.position.y !== this.cameraBase.y + py) {
-      cam.zoom = z;
-      cam.position.set(this.cameraBase.x + px, this.cameraBase.y + py, this.cameraBase.z);
-      cam.updateProjectionMatrix();
-      this.stage.stale = true;
-      busy = true;
-    }
+    if (this.aim()) busy = true;
     if (busy) this.dirty = Math.max(this.dirty, 2);
     // a light alone needs only the frames it asks for (flames, leaves and rain 30 a second, or 15 where that is
     // hard work, a lamp none): kinder to the battery during a long sitting
@@ -1811,6 +1975,7 @@ class App {
       this.dirty--;
       this.draw();
     }
+    if (this.reader.isOpen) this.reader.carrier.step(busy);
   }
 
   /** What there is to see, onto the canvas. */

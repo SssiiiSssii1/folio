@@ -12,8 +12,10 @@ import { InkUI } from './ui-ink.js';
 import { PanelUI } from './ui-panel.js';
 import { BookUI } from './ui-book.js';
 import { TypeUI } from './ui-type.js';
+
 import { NotesUI } from './ui-notes.js';
 import { ExtraUI } from './ui-extras.js';
+
 
 // what opens from a button, and that button
 const POPS = { 'add-menu': 'add-btn', 'arrange-pop': 'sort-btn', 'light-pop': 'light-btn', goto: 'rb-pages', 'ink-pop': null, 'rb-menu': 'rb-more', 'tr-pop': null };
@@ -45,6 +47,11 @@ export class UI {
     on('rb-next', () => r().next());
     on('rb-bookmark', () => r().toggleBookmark());
     on('rb-back', () => r().returnToFinger());
+    // no tool: to turn and move the pages
+    on('rb-hand', () => {
+      if (r().tool) r().setTool(r().tool);
+      this.pokeChrome();
+    });
     on('rb-undo', () => r().undo());
     on('rb-redo', () => r().undo(true));
     on('rb-mag', () => this.app.toggleMagnifier());
@@ -90,6 +97,26 @@ export class UI {
     typing(num, go);
     range.addEventListener('keydown', (e) => e.key !== 'Escape' && e.stopPropagation());
 
+    // a finger that came down on a slider but went on to scroll leaves it as it was
+    let held = null;
+    document.addEventListener('pointerdown', (e) => (held = e.pointerType === 'touch' && e.target.type === 'range' ? { f: e.target, v: e.target.value } : null), true);
+    document.addEventListener(
+      'pointercancel',
+      () => {
+        const h = held;
+        held = null;
+        if (!h) return;
+        const back = () => {
+          if (h.f.value === h.v || !h.f.isConnected) return;
+          h.f.value = h.v;
+          for (const t of ['input', 'change']) h.f.dispatchEvent(new Event(t, { bubbles: true }));
+        };
+        back();
+        setTimeout(back, 60); // (a browser may set it once more as the touch ends)
+      },
+      true,
+    );
+
     // the bars stay while the mouse is on them, or a finger holds a button
     for (const el of [$('bar'), $('tray')]) {
       el.addEventListener('pointerdown', () => this.reading && this.pokeChrome());
@@ -117,6 +144,7 @@ export class UI {
     el.hidden = false;
     this.popped = { id, by };
     if ($(by)) $(by).setAttribute('aria-expanded', 'true');
+    if (this.app.tabbing) el.focus({ preventScroll: true });
     return true;
   }
 
@@ -126,6 +154,7 @@ export class UI {
     el.hidden = true;
     const by = this.popped && this.popped.id === id ? this.popped.by : POPS[id];
     if ($(by)) $(by).setAttribute('aria-expanded', 'false');
+    if ($(by) && this.app.tabbing && (el.contains(document.activeElement) || document.activeElement === document.body)) $(by).focus();
     if (this.popped && this.popped.id === id) this.popped = null;
   }
 
@@ -198,6 +227,7 @@ export class UI {
     this.closePopovers();
     $('tray').hidden = !on;
     this.syncName();
+    this.lasting = on; // (a book just opened: the bars wait for the first page you turn)
     this.pokeChrome();
   }
 
@@ -214,12 +244,13 @@ export class UI {
   pokeChrome(ms = 3200) {
     this.setChrome(true);
     clearTimeout(this.chromeT);
-    if (this.reading) this.chromeT = setTimeout(() => this.restChrome(), ms);
+    if (this.reading && !this.lasting) this.chromeT = setTimeout(() => this.restChrome(), ms);
   }
 
   /** Let the bars fade now, unless something holds them. */
   restChrome() {
     clearTimeout(this.chromeT);
+    this.lasting = false;
     if (!this.reading) return this.setChrome(true);
     if (this.chromeHeld()) this.chromeT = setTimeout(() => this.restChrome(), 1200);
     else this.setChrome(false);
@@ -229,6 +260,7 @@ export class UI {
     if (this.chromeHidden) this.pokeChrome();
     else if (!this.chromeHeld()) {
       clearTimeout(this.chromeT);
+      this.lasting = false;
       this.setChrome(false);
     }
   }
@@ -242,6 +274,7 @@ export class UI {
   writing() {
     this.closePopovers();
     clearTimeout(this.chromeT);
+    this.lasting = false;
     this.setChrome(false);
   }
 
@@ -256,9 +289,11 @@ export class UI {
     $('rb-prev').disabled = !s.canPrev;
     $('rb-next').disabled = !s.canNext;
     $('rb-undo').disabled = !s.undo;
-    // (they come as a pair: were one alone, undoing would shift the other under your finger)
-    $('rb-redo').hidden = !s.undo && !s.redo;
     $('rb-redo').disabled = !s.redo;
+    // (as wide as it gets in this book: the tools beside it stay where they are)
+    const { meta } = this.app.reader;
+    const wide = meta ? `${2 * String(meta.pages).length + 3.4}ch` : '';
+    if ($('rb-pages').style.minWidth !== wide) $('rb-pages').style.minWidth = wide;
     this.syncTools(s.tool);
     if (this.popped && this.popped.id === 'goto') this.syncGoto();
   }
@@ -280,6 +315,7 @@ export class UI {
     if (!this.pop('goto', force)) return;
     this.syncGoto();
     this.placePop();
+    if (!this.app.isTouch) $('goto-num').focus({ preventScroll: true }); // (on a tablet its keyboard would cover half the page)
   }
 
   syncGoto() {
@@ -366,6 +402,7 @@ export class UI {
     });
   }
 
+
   /** A new build is here and waits for one tap. Nothing of hers is in the cache, so a reload costs her nothing. */
   newBuild() {
     this.toast('A new version of Folio is ready.', 300000);
@@ -379,12 +416,41 @@ export class UI {
     t.classList.add('offer');
   }
 
+  /** Something large was done (`sign` shows what, `name` says it): a moment to take it back. */
+  undoable(sign, name, undo) {
+    const t = $('toast');
+    this.toast('', 9000);
+    const said = t.firstElementChild;
+    said.innerHTML = `<span class="bin" role="img" aria-label="${esc(name)}">${sign}</span>`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn';
+    setIcon(b, 'undo', 'Bring back');
+    t.append(b);
+    t.classList.add('offer');
+    this.taken = (yes) => {
+      this.taken = null;
+      b.remove();
+      t.classList.remove('offer');
+      if (!yes) return;
+      this.hideToast();
+      undo();
+    };
+    b.addEventListener('click', () => this.taken && this.taken(true));
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.hideToast(), 9000);
+
+  }
+
   nudge(which) {
-    this.toast(which === 'end' ? 'The end' : 'Front cover', 1400);
+    const { meta } = this.app.reader;
+    this.toast((which === 'end') !== !!(meta && meta.rtl) ? 'The end' : 'Front cover', 1400);
   }
 }
 
+
 for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, NotesUI, ExtraUI]) {
+
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;
   Object.defineProperties(UI.prototype, props);

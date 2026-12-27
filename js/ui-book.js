@@ -1041,6 +1041,31 @@ async function cutOut(note, reader, width) {
 }
 
 /**
+ * One page render at a time, and only the page just used is kept: a row that needs the page again takes it from there.
+ * A phone cannot hold a rendered page per row - a page at 2000px is about 22MB, and a column of rows is a crash, which
+ * is what a per-row render at full width was.
+ */
+const pagePics = new Map(); // book|page -> canvas
+let pagePicsBusy = Promise.resolve();
+function pagePicFor(reader, page, width) {
+  const id = `${(reader.meta && reader.meta.id) || ''}|${page}`;
+  const run = async () => {
+    const had = pagePics.get(id);
+    if (had) return had;
+    const { canvas } = await pagePicture(reader, page, { width });
+    pagePics.clear(); // (one page in hand at most)
+    pagePics.set(id, canvas);
+    return canvas;
+  };
+  const p = pagePicsBusy.then(run, run);
+  pagePicsBusy = p.then(
+    () => {},
+    () => {},
+  );
+  return p;
+}
+
+/**
  * The marked passage as it appears on the page: the page itself, cropped to the mark, with her ink on it. This is what
  * a mark should look like in the panel - one picture of the passage, words and mark together - rather than a bare
  * stroke with the words written out underneath it as a separate paragraph.
@@ -1092,9 +1117,9 @@ async function scrapPage(cv, note, reader, aspect) {
   // the screen can matter then: not the panel covering the book, not the leaf being curved, not the page's picture being
   // out of hand. The same picture is what the export uses, so a row and the printed page show the same thing.
   try {
-    const wide = Math.round(Math.min(2000, Math.max(900, cv.width / Math.max(0.05, w))));
-    const whole = await pagePicture(reader, note.page, { width: wide });
-    const pic = whole && whole.canvas;
+    if (document.hidden) return; // (nothing is on screen to see it: no page is drawn in the background)
+    const wide = Math.round(Math.min(1100, Math.max(760, cv.width / Math.max(0.05, w))));
+    const pic = await pagePicFor(reader, note.page, wide);
     if (pic && pic.width) {
       c.save();
       c.globalCompositeOperation = 'source-over';

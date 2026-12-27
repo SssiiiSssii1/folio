@@ -76,6 +76,11 @@ export class Pages {
   onInkChanged(page) {
     this.refreshLeafTexturesFor(page);
     this.app.invalidate();
+    // (a mark drawn after the page's words were read still needs its own words: without them the notes column can only
+    // show the picture, never say what was marked)
+    if (this.fillStrokeWords && this.fillStrokeWords()) {
+      if (this.app.ui && this.app.ui.onText) this.app.ui.onText();
+    }
   }
 
 

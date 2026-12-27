@@ -607,6 +607,16 @@ export class BookUI {
               )
             : '';
           if (words) x.text = words;
+          if (lines.length) {
+            // the frame holds the loop AND the passage it encloses: the lines can run past the stroke on either side,
+            // and a picture that cuts the passage in half is not the excerpt she made
+            x.snap = {
+              x0: Math.min(x.x0, ...lines.map((l) => l.x0)),
+              x1: Math.max(x.x1, ...lines.map((l) => l.x1)),
+              y0: Math.min(x.y0, ...lines.map((l) => l.y0)),
+              y1: Math.max(x.y1, ...lines.map((l) => l.y1)),
+            };
+          }
           draw(words);
         };
         if (r.text) {

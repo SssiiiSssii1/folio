@@ -392,6 +392,8 @@ export class NotesUI {
     this.noteSheet.hidden = true;
     this.toast('Tap the page where the writing should start', 4000);
     this.app.reader.spotPicking = true;
+    // (the page's words are read only when something asks: ask now, so the spot can be fitted round them the moment she taps)
+    if (this.app.reader.text && this.app.reader.text.words) this.app.reader.text.words(d.page);
   }
 
   /** The reader had a tap: is a note waiting for one? True when it took it. */

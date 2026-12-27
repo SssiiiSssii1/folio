@@ -2638,3 +2638,22 @@ body[data-mode='reading'] #empty {
   max-height: 86vh;
   overflow: auto;
 }
+
+.margin-ink {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0 27px;
+}
+.margin-ink button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
+}
+.margin-ink button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25), 0 0 0 2px var(--text);
+}
+.margin-point {
+  margin: 10px 0 0 27px;
+}

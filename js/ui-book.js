@@ -617,6 +617,7 @@ export class BookUI {
               y1: Math.max(x.y1, ...lines.map((l) => l.y1)),
             };
             x.lines = lines; // (the crop keeps these whole, never cutting one in half)
+            x.nearLines = t.lines; // (every line on the page: the crop's edges must not cut one it does not enclose)
           }
           draw(words);
         };
@@ -1055,10 +1056,16 @@ async function scrapPage(cv, note, reader, aspect) {
   let y1 = Math.min(1, box.y1 + pad * aspect);
   // An edge that lands in the middle of a printed line leaves a sliver of it in the picture - the tops of the next
   // line's letters under the writing, or a cut letter at the top. So an edge that would cut a line goes past it.
-  for (const l of note.lines || []) {
+  const near = note.nearLines || note.lines || [];
+  for (const l of near) {
     if (l.x0 == null) continue;
-    if (y0 > l.y0 && y0 < l.y1) y0 = Math.max(0, l.y0 - 0.004);
-    if (y1 > l.y0 && y1 < l.y1) y1 = Math.min(1, l.y1 + 0.004);
+    if (y0 > l.y0 && y0 < l.y1) y0 = Math.max(0, l.y0 - 0.005);
+    if (y1 > l.y0 && y1 < l.y1) y1 = Math.min(1, l.y1 + 0.012); // (a line box stops at the baseline: the tails hang below it)
+  }
+  // and an edge that stops just short of a line shows the tops of its letters instead: stop short of the gap, not the ink
+  for (const l of near) {
+    if (l.x0 == null) continue;
+    if (l.y0 >= y1 && l.y0 - y1 < 0.010) y1 = Math.max(y0 + 0.02, l.y0 - 0.003);
   }
   const w = Math.max(0.01, x1 - x0);
   const h = Math.max(0.01, y1 - y0);

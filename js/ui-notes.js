@@ -480,7 +480,7 @@ export class NotesUI {
     if (!word && this.selStart) word = [this.selStart.a, this.selStart.b]; // (a tap on bare paper: the word she began with)
     if (word) {
       if (!this.selStart || this.selStart.page !== page) {
-        this.selStart = { page, a: word[0], b: word[1] };
+        this.selStart = { page, a: word[0], b: word[1], u: hit.u, v: hit.v };
         this.toast('Now tap the last word of the passage, or the same word again', 4000);
         return true;
       }
@@ -615,6 +615,29 @@ export class NotesUI {
     }
     const now = Date.now();
     const note = { ...d, id: d.id || newId(), text, madeAt: d.madeAt || now, changedAt: now };
+    // One tap on a word is already an anchor. If she wrote and saved without a second tap, the word she began with is the
+    // note's own, so the writing lands beside it instead of falling back to a fixed place on the page.
+    if (note.hand && !note.handSel && this.selStart && this.selStart.page === note.page) {
+      const r = this.app.reader;
+      const t = r && r.text && r.text.words ? r.text.words(note.page) : null;
+      const bs = t ? boxes(t, this.selStart.a, this.selStart.b) : [];
+      if (bs.length) {
+        const box = {
+          x0: Math.min(...bs.map((q) => q.x0)),
+          x1: Math.max(...bs.map((q) => q.x1)),
+          y0: Math.min(...bs.map((q) => q.y0)),
+          y1: Math.max(...bs.map((q) => q.y1)),
+        };
+        note.handSel = { from: this.selStart.a, to: this.selStart.b, box, quote: logical(t.str.slice(this.selStart.a, this.selStart.b).replace(/\s+/g, ' ').trim()) };
+        note.handLines = t.lines ? t.lines.map((l) => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 })) : null;
+        note.handU = this.selStart.u;
+        note.handV = this.selStart.v;
+        if (note.handWhere !== 'right' && note.handWhere !== 'left') note.handWhere = 'free';
+        note.handPointer = true;
+        if (!note.quote) note.quote = note.handSel.quote;
+      }
+      this.selStart = null;
+    }
     // every recording she made in this note goes in beside the words - or on its own, and more than one of them
     const ids = [];
     for (const v of list) {

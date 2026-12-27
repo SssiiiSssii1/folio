@@ -203,6 +203,8 @@ export function fullSettings(p) {
     shade: clamp(num(p && p.shade, T.shade), 0, 1),
     age: clamp(num(p && p.age, 0), 0, 1),
     wear: clamp(num(p && p.wear, 0), 0, 1),
+    // the grain itself: 1 is the sheet as the mill made it, 0 is plain paper with no relief at all
+    grain: clamp(num(p && p.grain, 1), 0, 1),
   };
 }
 
@@ -292,11 +294,11 @@ export function resolvePaper(p, { scanTone = null, lived = 0, type = false, stro
     through: [0.45e-4 * caliper, stands, scan ? 0 : PRINTED[s.type].press ? 0.1 : 0.055],
     transmit: T.bare ? 0.02 : Math.min(0.85, BASE.transmit * Math.pow(thin, 0.4)),
     // surface: from all but glass to four times Folio's own relief, through the type's own
-    relief: RELIEF * tooth,
+    relief: RELIEF * tooth * s.grain,
     // the broader relief (rougher papers have more of it; a skin's is as it is)
-    swell: T.skin ? 4.2 * m.slopeFar * (tooth / T.tooth) : 0.9 * RELIEF * tooth * Math.sqrt(m.slopeFar / m.slopeNear),
-    cloud: 1.1 * m.cloud, // (what gets through a sheet falls a little faster than it gets thicker)
-    grainK: 0.05 * Math.min(1.6, tooth / 0.3),
+    swell: (T.skin ? 4.2 * m.slopeFar * (tooth / T.tooth) : 0.9 * RELIEF * tooth * Math.sqrt(m.slopeFar / m.slopeNear)) * s.grain,
+    cloud: 1.1 * m.cloud * (0.35 + 0.65 * s.grain), // (what gets through a sheet falls a little faster than it gets thicker)
+    grainK: 0.05 * Math.min(1.6, tooth / 0.3) * s.grain,
     inkK: Math.min(0.9, (0.45 * tooth) / 0.3), // the rougher the paper, the less ink its pits take
     print: [...T.ink.slice(0, 3).map((v) => (scan ? v * (1 - scan.k) : v)), press], // (a scan shows its own print)
     ink: T.ink.slice(3).map((v) => (scan ? v * (1 - scan.k) : v)),

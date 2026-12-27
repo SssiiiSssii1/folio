@@ -5,6 +5,7 @@ import { openPdf, readMeta, readOutline, renderPageToCanvas, canvasToBlob, TONE_
 import { chooseLook } from './textures.js';
 import { bookDims } from './book3d.js';
 import { strokePolygons, strokeLook } from './ink.js';
+import * as hand from './hand.js';
 import { fromFor, startOf } from './leaves.js';
 import * as store from './store.js';
 import { COVER_V, analyseCover, coverCut, judgeCover } from './cover.js';
@@ -266,7 +267,7 @@ function boxToPdf(u, v, page, boxAspect) {
  * notes, [{ page, pageName, quote, text }]. The notes also go in as a file attached to the PDF, for a machine to read.
  */
 export async function exportAnnotated(meta, notes = []) {
-  const { PDFDocument, PDFName, PDFString, PDFArray, ReadingDirection, rgb, BlendMode } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
+  const { PDFDocument, PDFName, PDFString, PDFArray, ReadingDirection, rgb, BlendMode, degrees } = await import('../vendor/pdf-lib/pdf-lib.esm.min.js');
   const blob = await store.getFile(meta.id);
   if (!blob) throw new Error('The PDF file is missing.');
   const bytes = await blob.arrayBuffer();
@@ -311,6 +312,38 @@ export async function exportAnnotated(meta, notes = []) {
       count++;
     }
   }
+  // Her margin notes are writing on the page, so they are printed onto it: the same drawing that is on the screen, made
+  // into a picture of that page and laid over it (a hand is not a path, and the letters keep their shapes this way).
+  {
+    const byPage = hand.handStrokes(notes);
+    if (byPage.size) {
+      await hand.ready().catch(() => {});
+      for (const [pageNum, strokes] of byPage) {
+        if (pageNum < 1 || pageNum > pdf.getPageCount()) continue;
+        const page = pdf.getPage(pageNum - 1);
+        const o = boxToPdf(0, 0, page, boxAspect);
+        const boxW = o.boxW;
+        const boxH = boxW / boxAspect;
+        const PX = 1400; // (as fine as a page needs at any ordinary zoom, and small enough to stay a picture)
+        const canvas = document.createElement('canvas');
+        canvas.width = PX;
+        canvas.height = Math.max(1, Math.round(PX / boxAspect));
+        const ctx = canvas.getContext('2d');
+        for (const s of strokes) hand.drawHand(ctx, s, canvas.width, canvas.height);
+        const png = await pdf.embedPng(canvas.toDataURL('image/png'));
+        // (the page may be printed turned: the picture turns with it, its corner put where the page's own corner is)
+        const rot = ((page.getRotation().angle % 360) + 360) % 360;
+        const at =
+          rot === 90 ? { x: o.X + boxH, y: o.Y, rotate: degrees(90) }
+            : rot === 180 ? { x: o.X, y: o.Y + boxH, rotate: degrees(180) }
+              : rot === 270 ? { x: o.X - boxH, y: o.Y, rotate: degrees(270) }
+                : { x: o.X, y: o.Y - boxH, rotate: degrees(0) };
+        page.drawImage(png, { ...at, width: boxW, height: boxH });
+        count++;
+      }
+    }
+  }
+
   // The written notes go in as real PDF annotations as well, so a viewer with a comments panel lists them and can jump
   // to the page. They paint nothing themselves: the ink and highlights are already printed into the page, and the notes
   // pages at the end carry the words - an annotation that drew as well would be a second copy of the same thing.

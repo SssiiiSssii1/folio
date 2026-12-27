@@ -27,6 +27,17 @@ const INKS = [
   ['green', [40, 100, 72], 'Green'],
 ];
 
+/** When a note was written, the way a reader reads it: the time today, the day too once it is another day. */
+function whenMade(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const now = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (d.toDateString() === now.toDateString()) return `${hh}:${mm}`;
+  return `${d.getDate()} ${d.toLocaleString(undefined, { month: 'short' })} · ${hh}:${mm}`;
+}
+
 const MAX_BYTES = 6 * 1024 * 1024; // and it has to fit on the device beside the book
 
 export class NotesUI {
@@ -752,7 +763,7 @@ export class NotesUI {
         (n) => `<li class="written"><button type="button" class="w" data-note-open="${esc(n.id)}">
             ${n.quote ? `<q dir="auto">${esc(n.quote.length > 160 ? n.quote.slice(0, 157) + '…' : n.quote)}</q>` : ''}
             <span class="t" dir="auto">${n.hand ? ICON.mark + ' ' : ''}${voiceIdsOf(n).length ? ICON.voice + ' ' : ''}${esc(n.text)}</span>
-            <span class="n">${esc(r.isOpen ? r.pageName(n.page) : n.page)}</span></button></li>`,
+            <span class="n">${esc(r.isOpen ? r.pageName(n.page) : n.page)}</span><span class="when">${whenMade(n.madeAt)}</span></button></li>`,
       )
       .join('');
     return { html: rows, count: list.length };

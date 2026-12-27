@@ -27,6 +27,21 @@ const INKS = [
   ['green', [40, 100, 72], 'Green'],
 ];
 
+/** A day as a reader says it: Today, Yesterday, or the date. */
+function daySaid(ms) {
+  const d = new Date(ms);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (that === today) return 'Today';
+  if (today - that === 86400000) return 'Yesterday';
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+}
+
 /** When a note was written, the way a reader reads it: the time today, the day too once it is another day. */
 function whenMade(ms) {
   if (!ms) return '';
@@ -758,13 +773,20 @@ export class NotesUI {
     const list = await this.writtenNotes(bookId);
     const r = this.app.reader;
     if (!list.length) return { html: '', count: 0 };
+    let day = null;
     const rows = list
-      .map(
-        (n) => `<li class="written"><button type="button" class="w" data-note-open="${esc(n.id)}">
+      .map((n) => {
+        const key = n.madeAt ? new Date(n.madeAt).toDateString() : null;
+        const head = key && key !== day ? `<li class="day-head"><span>${esc(daySaid(n.madeAt))}</span></li>` : '';
+        if (key) day = key;
+        return (
+          head +
+          `<li class="written"><button type="button" class="w" data-note-open="${esc(n.id)}">
             ${n.quote ? `<q dir="auto">${esc(n.quote.length > 160 ? n.quote.slice(0, 157) + '…' : n.quote)}</q>` : ''}
             <span class="t" dir="auto">${n.hand ? ICON.mark + ' ' : ''}${voiceIdsOf(n).length ? ICON.voice + ' ' : ''}${esc(n.text)}</span>
-            <span class="n">${esc(r.isOpen ? r.pageName(n.page) : n.page)}</span><span class="when">${whenMade(n.madeAt)}</span></button></li>`,
-      )
+            <span class="n">${esc(r.isOpen ? r.pageName(n.page) : n.page)}</span><span class="when">${whenMade(n.madeAt)}</span></button></li>`
+        );
+      })
       .join('');
     return { html: rows, count: list.length };
   }

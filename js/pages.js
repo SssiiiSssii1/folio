@@ -11,6 +11,7 @@ import * as store from './store.js';
 const HEAVY = 330; // a page that takes longer than this (ms) is worth keeping
 const FINER = 1.6; // a page's image against its size on the screen
 const AHEAD = 4; // spreads got ready beyond the neighbours of the open one
+const TEX_MAX = 4096; // the tallest page picture worth having (a phone's screen is 2 500 pixels high: 1.6 of that)
 
 export class Pages {
   assignLeafTextures(leaf) {
@@ -81,15 +82,60 @@ export class Pages {
   // =============================================================== page textures
   computeTexHeight() {
     const app = this.app;
-    const isTouch = app.isTouch;
-    const max = Math.min(app.renderer.capabilities.maxTextureSize, isTouch ? 3072 : 4096);
-    // how high a page stands on the screen, in its pixels; an image made just that size would be blurred once more as it
-    // is laid on the tilted page, so it is made finer
+    const max = Math.min(app.renderer.capabilities.maxTextureSize, TEX_MAX);
+    // how high a page stands on the screen, in the screen's own pixels; an image made just that size would be blurred
+    // once more as it is laid on the tilted page, so it is made finer
     const fit = this.readFit();
     const onScreen = ((this.d.Hp * fit.scale) / (2 * Math.tan((app.camera.fov * Math.PI) / 360) * fit.dist)) * app.height * app.renderer.getPixelRatio();
     // (a page alone fills the screen: finer than this it needn't be, and the images are large)
-    this.texH = Math.round(clamp(this.alone ? Math.max(onScreen * FINER, onScreen * this.alone * 1.25) : onScreen * FINER, 1600, max));
+    this.texH = Math.round(clamp(this.alone ? Math.max(onScreen * FINER, onScreen * this.alone * 1.25) : onScreen * FINER, 1200, max));
     this.texMax = max;
+  }
+
+  /**
+   * How tall the page stands on the screen now, in CSS pixels, measured on the page itself rather than worked out from
+   * the fit: it follows a zoom, a turn of the screen and the reading glass, whatever moved them.
+   */
+  pageOnScreen() {
+    const n = this.pageHere ? this.pageHere() : null;
+    if (!n || !this.pagePx) return 0;
+    const a = this.pagePx(n, 0.5, 0);
+    const b = this.pagePx(n, 0.5, 1);
+    return a && b ? Math.abs(b[1] - a[1]) : 0;
+  }
+
+  /**
+   * The page picture this big would be drawn at the screen's own pixels at the size the page has now: the device pixel
+   * ratio times the zoom, as it stands. Falls back on the fit when the page is not lying anywhere it can be measured.
+   */
+  wantHeight(glass = 1) {
+    const app = this.app;
+    const ratio = app.renderer.getPixelRatio();
+    let css = this.pageOnScreen();
+    if (!css) {
+      const fit = this.readFit();
+      const atFit = ((this.d.Hp * fit.scale) / (2 * Math.tan((app.camera.fov * Math.PI) / 360) * fit.dist)) * app.height;
+      css = atFit * Math.max(1, (this.zoom / (this.alone || 1)) * glass);
+    }
+    return Math.round(clamp(css * ratio * 1.15, 1200, this.texMax || TEX_MAX));
+  }
+
+  /**
+   * Every page's picture must be the shape of the page it is printed on. When one is not, that page is stretched on the
+   * leaf. Says so loudly, page by page, rather than leaving it to be seen.
+   */
+  checkPages() {
+    if (!this.d || !this.pages || !this.pages.size) return [];
+    const want = this.d.Wp / this.d.Hp;
+    const bad = [];
+    for (const [n, rec] of this.pages) {
+      const img = rec.tex && rec.tex.image;
+      if (!img || !img.width || !img.height) continue;
+      const got = img.width / img.height;
+      if (Math.abs(got / want - 1) > 0.015) bad.push({ page: n, drawn: +got.toFixed(4), pageAspect: +want.toFixed(4) });
+    }
+    if (bad.length) console.error('Folio: a page is drawn out of its own shape', bad);
+    return bad;
   }
 
 
@@ -306,11 +352,11 @@ export class Pages {
       this.ink.evict(keep);
     }
     // page images kept: this spread and two either side (each ≈ 18 MB on the GPU at an iPad's resolution)
-    const two = this.texH < 2700; // (one of the larger ones: that many more bytes)
-    if (this.pages.size <= (two ? 10 : 7)) return;
+    const keep = this.texH >= 3400 ? 4 : this.texH < 2700 ? 10 : 7; // (the finer the pages, the fewer fit in memory)
+    if (this.pages.size <= keep) return;
     const l = 2 * this.s + this.d.from - 1;
-    const lo = l - (two ? 4 : 2);
-    const hi = l + (two ? 5 : 3);
+    const lo = l - (keep > 7 ? 4 : 2);
+    const hi = l + (keep > 7 ? 5 : 3);
     for (const [n, rec] of this.pages) {
       if ((n < lo || n > hi) && rec.tex) {
         let inUse = false;
@@ -327,11 +373,12 @@ export class Pages {
   onZoomSettled() {
     if (!this.doc) return;
     const glass = this.app.magnifier.enabled ? 1.9 : 1;
-    const near = (this.zoom / (this.alone || 1)) * glass;
-    const want = Math.round(clamp(this.texH * Math.max(1, near * 0.95), 0, this.texMax));
     const l = 2 * this.s + this.d.from - 1;
     this.ink.sharpen(this.zoom * glass > 1.25 ? [l, l + 1] : []);
-    if (want > this.texH * 1.1) {
+    // (the page as it is drawn now, at the screen's own pixels: a zoom is a new size, and a picture made for the old
+    //  one is stretched over it)
+    const want = this.wantHeight(glass);
+    if (want > this.texH * 1.02) {
       this.requestPage(l, 0, want);
       this.requestPage(l + 1, 0, want);
     }

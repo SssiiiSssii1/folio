@@ -29,6 +29,10 @@ import { clamp, lerp } from './anim.js';
 import { zip } from './zip.js';
 
 const DEG = Math.PI / 180;
+// The finest a screen is drawn at. A phone's screen is 3 pixels to the point; drawing the scene at fewer, as it used
+// to (2), leaves the browser to stretch every pixel of it over 1.5 of the screen's own — the pages come out soft, and
+// no amount of sharpening the page's picture can undo that.
+const DPR_MAX = 3;
 /** How long a recording is, as a reader says it: 0:07, 1:42. */
 const clock = (ms) => {
   const s = Math.max(0, Math.round((ms || 0) / 1000));
@@ -155,7 +159,7 @@ class App {
   // ================================================================= renderer & scene
   initRenderer() {
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
     r.setClearColor(0x000000, 0);
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer = r;
@@ -207,13 +211,17 @@ class App {
   }
 
   resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    // The box the canvas is shown in, not the window's own idea of its size: on a phone turned on its side the window's
+    // numbers can still be the old ones when the resize arrives, and a drawing buffer sized from them is stretched by
+    // the browser to the box it really sits in — the whole book flattened.
+    const box = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(box.width || window.innerWidth));
+    const h = Math.max(1, Math.round(box.height || window.innerHeight));
     this.w = w;
     this.h = h;
     this.lightRate = 30; // how often a second moving light is drawn; frame() lowers it where the device can't keep up
     this.strain = 0;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2); // (another screen, or the browser's own zoom, changes it)
+    const ratio = Math.min(window.devicePixelRatio || 1, DPR_MAX); // (another screen, or the browser's own zoom, changes it)
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -236,6 +244,46 @@ class App {
     if (this.reader) this.reader.resize();
     if (this.ui) this.ui.placePop();
     this.invalidate();
+    this.checkSurface();
+  }
+
+  /**
+   * The screen changed shape and no event we listen to said so (a phone turned, its window's numbers arriving after the
+   * resize): the canvas is drawn at one shape and shown at another, and everything on it is stretched. Measured every
+   * frame — two integers — and put right the moment they part.
+   */
+  watchSize() {
+    const cv = this.canvas;
+    const w = Math.round(cv.clientWidth);
+    const h = Math.round(cv.clientHeight);
+    if (!w || !h) return false;
+    const ratio = Math.min(window.devicePixelRatio || 1, DPR_MAX);
+    // (the window moved to another screen, or the browser's own zoom changed: the same box, other pixels)
+    if (w === this.w && h === this.h && this.renderer.getPixelRatio() === ratio && Math.abs(cv.width / cv.height - w / h) < 0.004) return false;
+    this.resize();
+    return true;
+  }
+
+  /**
+   * The drawing buffer and the box it is shown in must have the same shape, and every page's picture must be the shape
+   * of the page. When they are not, the screen is stretched and the book comes out flattened. Says so loudly, and says
+   * what it found, rather than leaving it to be seen.
+   */
+  checkSurface() {
+    const cv = this.canvas;
+    const bw = cv.width;
+    const bh = cv.height;
+    const cw = cv.clientWidth;
+    const ch = cv.clientHeight;
+    const buf = bh ? bw / bh : 0;
+    const box = ch ? cw / ch : 0;
+    const stage = { buffer: [bw, bh], box: [cw, ch], bufferAspect: +buf.toFixed(4), boxAspect: +box.toFixed(4) };
+    const stageOk = !!buf && !!box && Math.abs(buf / box - 1) < 0.004;
+    if (!stageOk) console.error('Folio: the screen is drawn at one shape and shown at another — everything on it is stretched', stage);
+    const pages = this.reader && this.reader.checkPages ? this.reader.checkPages() : [];
+    const report = { ok: stageOk && !pages.length, stage: stageOk, pages, dpr: window.devicePixelRatio || 1, pixelRatio: this.renderer.getPixelRatio() };
+    this.surface = report;
+    return report;
   }
 
   worldPerPx(z) {
@@ -1698,6 +1746,7 @@ class App {
     const gap = t - this.lastT;
     const dt = Math.min(0.05, Math.max(0, gap)) * this.timeScale;
     this.lastT = t;
+    if (this.watchSize()) this.invalidate(); // (the screen changed shape without saying so)
     if (this.lightOnly && gap < 1) this.strain += ((gap > 0.025 ? 1 : 0) - this.strain) * 0.08;
     this.lightOnly = false;
     if (this.strain > 0.5) this.lightRate = 15; // (this device can't draw them faster without working hard all the time)

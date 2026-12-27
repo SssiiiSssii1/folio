@@ -336,7 +336,7 @@ export function fitFree(note, aspect, lines) {
     const clear = (vv) => !boxes.some((b) => u < b.x1 && u + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
     if (!clear(v)) {
       const from = v;
-      for (let k = 1; k <= 50; k++) {
+      for (let k = 1; k <= 12; k++) {
         const vv = from + k * 0.005;
         if (vv + p.along > 0.99) break;
         if (clear(vv)) {

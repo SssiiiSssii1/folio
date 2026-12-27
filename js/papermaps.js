@@ -15,10 +15,16 @@ export const NEAR_CM = 6.4;
 export const FAR_CM = 20.5;
 
 const VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// The fibres' map is made at the density the screen can actually show: NEAR_N texels across the same 6.4 cm patch, each
+// taken from the source every NEAR_STRIDE pixels. Made at the source's own density it was twice as fine as a phone's
+// pixels at reading zoom, and the mipmap averaged the fibre away — a smear where the paper should have grain.
+const NEAR_N = 512;
+const NEAR_STRIDE = 2;
 const NEAR = `uniform highp sampler2D src;
 uniform vec2 k;
 uniform float left;
-float h(ivec2 p) { return texelFetch(src, ivec2((p.x + 1024) % 1024 + int(left), (p.y + 1024) % 1024), 0).r; }
+uniform float stride;
+float h(ivec2 p) { return texelFetch(src, ivec2(((p.x + ${NEAR_N}) % ${NEAR_N}) * int(stride) + int(left), ((p.y + ${NEAR_N}) % ${NEAR_N}) * int(stride)), 0).r; }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec2 s = vec2(h(p + ivec2(1, 0)) - h(p - ivec2(1, 0)), h(p + ivec2(0, 1)) - h(p - ivec2(0, 1)));
@@ -74,15 +80,16 @@ void main() {
 export class PaperMaps {
   /** changed: called when the paper on screen has changed. slopes(type): what one step of a picture's value is (paper.js). */
   constructor(renderer, { aniso = 4, changed = () => {}, relief }) {
+    aniso = Math.max(aniso, Math.min(8, renderer.capabilities && renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : aniso));
     this.renderer = renderer;
     this.changed = changed;
     this.relief = relief;
     const map = (n) => {
-      const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(4, aniso) });
+      const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(8, aniso) });
       t.texture.generateMipmaps = true;
       return t;
     };
-    this.near = map(1024);
+    this.near = map(NEAR_N);
     this.far = map(512);
     this.cockle = map(256);
     this.pictures = new Map(); // the last few types' pictures, decoded
@@ -178,7 +185,9 @@ export class PaperMaps {
     }
     const n = img.skin ? 2048 : r.flecks ? 1024 : 512;
     if (this.far.width !== n) this.far.setSize(n, n);
-    this.pass(NEAR, { src: { value: src }, k: { value: k }, left: { value: img.skin ? 2048 : 0 } }, this.near);
+    // (a step between texels now spans NEAR_STRIDE source pixels, so the slope it stands for is that much steeper)
+    const kn = new THREE.Vector2(k.x * NEAR_STRIDE, k.y);
+    this.pass(NEAR, { src: { value: src }, k: { value: kn }, left: { value: img.skin ? 2048 : 0 }, stride: { value: NEAR_STRIDE } }, this.near);
     this.pass(img.skin ? SKIN : FAR, { src: { value: src }, k: { value: k }, size: { value: n } }, this.far);
     src.dispose();
     this.type = type;

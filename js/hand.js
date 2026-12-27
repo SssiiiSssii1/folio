@@ -329,15 +329,20 @@ export function fitFree(note, aspect, lines) {
   let v = Math.min(Math.max(note.handV == null ? 0.2 : note.handV, 0.01), 0.99);
   if (u + p.across > 0.99) u = Math.max(0.01, 0.99 - p.across);
   if (v + p.along > 0.99) v = Math.max(0.01, 0.99 - p.along);
-  const text = lines && lines.length ? textBox(lines) : null;
-  if (text) {
-    const hits = (uu, vv) => uu < text.x1 && uu + p.across > text.x0 && vv < text.y1 && vv + p.along > text.y0;
-    for (let k = 0; k < 6 && hits(u, v); k++) {
-      const below = text.y1 + 0.008;
-      if (below + p.along <= 0.99) v = below;
-      else {
-        const right = text.x1 + 0.008;
-        if (right + p.across <= 0.99) { u = right; v = Math.min(Math.max(note.handV ?? 0.2, 0.01), 0.99); } else break;
+  // the spot she picked is the spot: the note only steps down past the printed lines it would sit on, a few percent at
+  // most, and if the page is wall to wall with words it stays where her finger was rather than jumping to the foot
+  const boxes = (lines || []).filter((l) => l && l.x0 != null);
+  if (boxes.length) {
+    const clear = (vv) => !boxes.some((b) => u < b.x1 && u + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
+    if (!clear(v)) {
+      const from = v;
+      for (let k = 1; k <= 50; k++) {
+        const vv = from + k * 0.005;
+        if (vv + p.along > 0.99) break;
+        if (clear(vv)) {
+          v = vv;
+          break;
+        }
       }
     }
   }

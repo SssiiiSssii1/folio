@@ -453,6 +453,7 @@ export class BookUI {
                 ${x.color ? '<span class="w lit" aria-hidden="true"></span>' : '<span class="w ink" aria-hidden="true"></span>'}
                 <input type="checkbox" class="tick" data-tick="${i}" aria-label="Choose this one" hidden>
                 <span class="mt"></span>
+                <span class="when">${when(x.at)}</span>
                 <button type="button" class="ib attach" data-attach="${i}" aria-label="Write a note about this">${ICON.note}</button>
                 <button type="button" class="ib share" data-share="${i}" aria-label="Send this to another app">${ICON.share}</button>
                 <button type="button" class="n go" data-page="${x.page}" aria-label="Go to page ${esc(r.pageName(x.page))}">${esc(r.pageName(x.page))}</button>
@@ -927,6 +928,17 @@ export class BookUI {
     }
     return out;
   }
+}
+
+/** When a mark was made, as a reader wants to read it: the time today, the day too once it is another day. */
+function when(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  const now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return same ? `${hh}:${mm}` : `${d.getDate()} ${d.toLocaleString(undefined, { month: 'short' })} · ${hh}:${mm}`;
 }
 
 /** Is this line of text mostly inside that drawing's box? (a line the hand passed over, not one it brushed) */

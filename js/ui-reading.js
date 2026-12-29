@@ -45,36 +45,45 @@ const CAT = [
 
 /* The other half of the pair: the same cat, one paw up. Head rows are shared so
    the two faces are the same face; only the paw is new. */
-const PAW = [
-  '....dd......',
-  '...dlld.....',
-  '...dlld.....',
-  '...dlld.....',
-  '...dlldd....',
-  '..ddllldd...',
-  '.dllllllmd..',
-  'dllllllmmd..',
-  'dllllllmmd..',
-  '.dlllmmmd...',
-  '..dddddd....',
+const CAT_UP = [
+  '..d..............d',
+  '..dd............dd',
+  '..ddd..........ddd..dd',
+  '..ddddd......ddddd..ddddd',
+  '..dddddddddddddddd..llllmd',
+  '..ddmmmmmmmmmmmmdd.dllllmd',
+  '..dmmllllllllllmmd.dllllmd',
+  '..dmllllllllllllmd.dllllmd',
+  '..dmllllllllllllmd..llllmd',
+  '..dmlkkkllllkkklmd..ddddd',
+  '..dmlkwkllllkwklmd.dmd',
+  '..dmlkkkllllkkklmd.dmd',
+  '..dmllllllllllllmd.dmd',
+  '..dmllllkppkllllmd.dmd',
+  '..dmllllllllllllmdldmd',
+  '..dmlkllklllkllklmldmd',
+  '..dmlllllllllllllmd.dd',
+  '...ddmmmmmmmmmmmdd',
+  '',
 ];
+
+
+
+
+
+
 
 function cat(pawed = false) {
   const colours = { d: '#6d6a67', m: '#8f8b87', l: '#b8b3ad', k: '#241f1c', w: '#fdfbf4', p: '#b5777d' };
   const cells = [];
-  CAT.forEach((row, y) => {
+  const map = pawed ? CAT_UP : CAT;
+  map.forEach((row, y) => {
     [...row].forEach((c, x) => {
       if (c === '.') return;
       cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colours[c]}"/>`);
     });
   });
-  if (pawed) {
-    PAW.forEach((row, y) => [...row].forEach((ch, x) => {
-      const fill = colours[ch];
-      if (fill) cells.push(`<rect x="${x + 21}" y="${y + 4}" width="1" height="1" fill="${fill}"/>`);
-    }));
-  }
-  return `<svg class="ms-cat${pawed ? ' up' : ''}" viewBox="0 0 ${pawed ? 33 : 24} 18" shape-rendering="crispEdges" role="img" aria-label="${pawed ? 'A cat, pleased, one paw up' : 'A cat, asking'}">
+  return `<svg class="ms-cat${pawed ? ' up' : ''}" viewBox="0 0 ${pawed ? 28 : 24} 18" shape-rendering="crispEdges" role="img" aria-label="${pawed ? 'A cat, pleased, one paw up' : 'A cat, asking'}">
     ${cells.join('')}
     ${pawed ? '' : '<text x="20" y="13.6" font-size="6.4" fill="#9c2a1e" font-family="Georgia, serif">?</text>'}
   </svg>`;

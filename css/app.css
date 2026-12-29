@@ -4475,3 +4475,18 @@ body[data-mode='reading'] #ledge {
   color: rgba(36, 31, 28, 0.62);
   white-space: nowrap;
 }
+/* the streak's picture is the drawn tulip, standing while the run goes and wilted when it breaks */
+.rd .rd-tulip {
+  flex: none;
+  margin-left: auto;
+  width: 44px;
+}
+.rd .rd-tulip svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.rd-mark-box .rd-tulip {
+  margin-left: 0;
+  width: 62px;
+}

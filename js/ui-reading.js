@@ -279,60 +279,54 @@ export class ReadingUI {
     const body = this.openPanel(
       'reading',
       '',
-      `<div class="ms">
-         <div class="ms-sheet">
-           <button type="button" class="ms-x" data-act="close" aria-label="Close">${ICON.close}</button>
-           <div class="ms-frame">
-             <header class="ms-title">
-               <h1>Your reading</h1>
-             </header>
-             <section class="ms-run">
-               <div class="ms-run-in">
-                 ${
-                   run.days === 0 && run.best > 0
-                     ? `<div class="ms-mark-box">${mark(true)}<p class="ms-mark-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
-                     : `<div class="ms-tulip">${tulip(run.days)}</div>
-                        <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
-                        <div class="ms-mark">${mark()}</div>`
-                 }
-               </div>
-             </section>
-             <section class="ms-week">
-               <div class="ms-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
-               <p class="ms-tally"><b>${weekNow.read}</b> ${weekNow.read === 1 ? 'day' : 'days'} read<span class="ms-dot">·</span><b>${spoken(weekNow.ms)}</b> in all<span class="ms-dot">·</span><b>${done}</b> finished</p>
-             </section>
-             <section class="ms-today">
-               <p class="ms-k">Today</p>
-               <p class="ms-big">${spoken(todayMs)}<span class="ms-of">of ${aimWords(want)}</span></p>
-               <div class="ms-rule" aria-hidden="true"><i style="width:${pct}%"></i></div>
-             </section>
-             <section class="ms-aim" role="group" aria-label="A day's reading">
-               <p class="ms-k">A day's reading</p>
-               <div class="ms-set">
-                 <span class="ms-hm"><input id="ms-h" inputmode="numeric" aria-label="Hours a day" value="${Math.floor(want / 60)}" autocomplete="off"><i>h</i><input id="ms-m" inputmode="numeric" aria-label="Minutes a day" value="${want % 60}" autocomplete="off"><i>min</i></span>
-               </div>
-             </section>
-             ${
-               book
-                 ? `<section class="ms-book">
-                      <p class="ms-k">In the middle of</p>
-                      <p class="ms-book-t">${esc(book.title)}</p>
-                      ${book.author ? `<p class="ms-book-a">${esc(book.author)}</p>` : ''}
-                      <div class="ms-rule" aria-hidden="true"><i style="width:${bp.percent}%"></i></div>
-                      <p class="ms-book-p">${bp.percent} per cent read</p>
-                    </section>`
-                 : `<section class="ms-book"><p class="ms-k">In the middle of</p><p class="ms-book-a">No book begun and left open.</p></section>`
-             }
-             <section class="ms-goodreads">
-               <button type="button" class="ms-btn" data-act="import">Bring in a Goodreads shelf</button>
-               <p class="ms-note">A CSV from Goodreads, read here on the device: the shelves, the stars and the days you finished a book, put on the books you already have.</p>
-               ${this.imported ? `<p class="ms-brought">Brought in ${this.imported.rows} ${this.imported.rows === 1 ? 'book' : 'books'}. ${this.imported.matched} on your shelf${this.imported.wrote ? `, ${this.imported.wrote} took the shelf, stars or date` : ''}.${this.imported.missing.length ? ` Not here yet: ${this.imported.missing.map((m) => esc(m.title)).join(' · ')}${this.imported.more ? ' …' : ''}` : ''}</p>` : ''}
-             </section>
-           </div>
-         </div>
+      `<div class="rd">
+         <button type="button" class="rd-x" data-act="close" aria-label="Close">${ICON.close}</button>
+         <header class="rd-head"><h1>Your reading</h1></header>
+         <section class="rd-sec rd-today">
+           <p class="rd-k">Today</p>
+           <p class="rd-big">${spoken(todayMs)}<span class="rd-of">of ${aimWords(want)}</span></p>
+           <div class="rd-rule" aria-hidden="true"><i style="width:${pct}%"></i></div>
+         </section>
+         <section class="rd-sec rd-week">
+           <p class="rd-k">This week</p>
+           <p class="rd-line"><b>${weekNow.read}</b> ${weekNow.read === 1 ? 'day' : 'days'} read<span class="rd-dot">·</span><b>${spoken(weekNow.ms)}</b> in all<span class="rd-dot">·</span><b>${done}</b> finished</p>
+           <div class="rd-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
+         </section>
+         <section class="rd-sec rd-run">
+           <p class="rd-k">The run</p>
+           ${
+             run.days === 0 && run.best > 0
+               ? `<div class="rd-mark-box">${mark(true)}<p class="rd-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
+               : `<div class="rd-run-in"><p class="rd-line"><b>${run.days}</b> ${run.days === 1 ? 'day' : 'days'} running<span class="rd-dot">·</span>best ${run.best}</p><div class="rd-mark">${mark()}</div></div>`
+           }
+         </section>
+         <section class="rd-sec rd-aim" role="group" aria-label="A day's reading">
+           <h3>A day's reading</h3>
+           <div class="rd-set"><span class="rd-hm"><input id="ms-h" inputmode="numeric" aria-label="Hours a day" value="${Math.floor(want / 60)}" autocomplete="off"><i>h</i><input id="ms-m" inputmode="numeric" aria-label="Minutes a day" value="${want % 60}" autocomplete="off"><i>min</i></span></div>
+           <p class="rd-quiet">Minutes a day. A day counts as read after a minute of it.</p>
+         </section>
+         <section class="rd-sec rd-now">
+           <h3>In the middle of</h3>
+           ${
+             books.length
+               ? books
+                   .slice(0, 3)
+                   .map((b) => {
+                     const p = progressOf(b);
+                     return `<div class="rd-book"><p class="rd-book-t">${esc(b.title)}</p><p class="rd-book-a">${p.percent} per cent${b.author ? ` · ${esc(b.author)}` : ''}</p><div class="rd-rule" aria-hidden="true"><i style="width:${p.percent}%"></i></div></div>`;
+                   })
+                   .join('')
+               : `<p class="rd-book-a">No book begun and left open.</p>`
+           }
+         </section>
+         <section class="rd-sec rd-goodreads">
+           <button type="button" class="rd-btn" data-act="import">Bring in a Goodreads shelf</button>
+           <p class="rd-quiet">A CSV from Goodreads, read here on the device: the shelves, the stars and the days you finished a book, put on the books you already have.</p>
+           ${this.imported ? `<p class="rd-brought">Brought in ${this.imported.rows} ${this.imported.rows === 1 ? 'book' : 'books'}. ${this.imported.matched} on your shelf${this.imported.wrote ? `, ${this.imported.wrote} took the shelf, stars or date` : ''}.${this.imported.missing.length ? ` Not here yet: ${this.imported.missing.map((m) => esc(m.title)).join(' · ')}${this.imported.more ? ' …' : ''}` : ''}</p>` : ''}
+         </section>
        </div>`,
     );
-    body.classList.add('ms-body');
+    body.classList.add('rd-body');
     // the aim: any number of hours and minutes, with the six usual ones a tap away
     const aim = () => {
       const h = Math.max(0, Math.min(12, parseInt($('ms-h').value, 10) || 0));
@@ -346,7 +340,7 @@ export class ReadingUI {
         $('ms-m').value = n % 60;
       }
       for (const b of body.querySelectorAll('[data-goal]')) b.setAttribute('aria-pressed', String(+b.dataset.goal === n));
-      body.querySelector('.ms-today .ms-of').textContent = `of ${aimWords(n)}`;
+      body.querySelector('.rd-today .rd-of').textContent = `of ${aimWords(n)}`;
       this.syncLedge();
     };
     for (const f of ['ms-h', 'ms-m']) {

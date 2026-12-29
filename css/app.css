@@ -2972,3 +2972,15 @@ body[data-mode='reading'] #empty {
   display: block;
 
 }
+
+/* While a note is being placed the page is a surface, not text: iOS's Live Text otherwise recognises the printed words on
+   the canvas and takes the tap for itself, showing Copy / Look up / Translate instead of placing the note. Only while
+   placing — ordinary reading, picking a word on purpose and pinch-zoom are untouched. */
+html.spot-picking #stage,
+html.spot-picking #stage canvas {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}

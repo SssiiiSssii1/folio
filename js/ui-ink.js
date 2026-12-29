@@ -12,6 +12,27 @@ const NAMES = { pen: 'Pen', pencil: 'Pencil', marker: 'Highlighter', ruler: 'Rul
  * the greys beside them. Not a colour wheel: a chart of what can be mixed, laid out as a printer would lay out his
  * patches, which is what a sheet of samples in a paint box is.
  */
+/** The whole range, as a chart of small squares: fourteen hues across, six tones down. */
+const RANGE = (() => {
+  const hsl = (h, s, l) => {
+    const k = (n) => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+    return [f(0), f(8), f(4)];
+  };
+  const out = [];
+  const HUES = 14;
+  for (let t = 0; t < 6; t++) {
+    const l = 0.88 - t * 0.13;
+    const sat = t === 0 ? 0.18 : Math.min(0.9, 0.3 + t * 0.14);
+    for (let h = 0; h < HUES; h++) {
+      const hue = Math.round((360 / HUES) * h);
+      out.push({ rgb: hsl(hue, sat, l), name: `${hue} degrees, tone ${t + 1}` });
+    }
+  }
+  return out;
+})();
+
 export const CHART = (() => {
   const out = [];
   const HUE = 12;
@@ -82,7 +103,11 @@ export class InkUI {
     pop.addEventListener('input', (e) => {
       const { k } = e.target.dataset;
       if (!k) return;
-      if (k === 'alpha') inkSettings.setAlpha(this.inkTool, parseFloat(e.target.value));
+      if (k === 'alpha') {
+        inkSettings.setAlpha(this.inkTool, parseFloat(e.target.value));
+        const out = pop.querySelector('.pc-out');
+        if (out) out.textContent = `${Math.round(parseFloat(e.target.value) * 100)}%`;
+      }
       else inkSettings.set(this.inkTool, k, parseFloat(e.target.value));
       fill(e.target);
       this.drawInkPreview();
@@ -239,6 +264,9 @@ export class InkUI {
       else this.toolSettings(tool);
       return;
     }
+    // (tap the tool that is already in your hand, and its settings open: the hold does the same, but a hold is
+    // something you have to be told about, and she was never told)
+    if (tool && r.tool === tool) return this.toolSettings(tool);
     if (tool) r.setTool(tool);
     this.pokeChrome();
   }
@@ -275,7 +303,7 @@ export class InkUI {
     const same = (c) => c.rgb[0] === now[0] && c.rgb[1] === now[1] && c.rgb[2] === now[2];
     pop.innerHTML = [
       '<canvas id="ip-preview" aria-hidden="true"></canvas>',
-      kind === 'eraser' ? '' : `<div class="chart" role="group" aria-label="Colours">${CHART.map((c) => `<button type="button" class="pig" data-pigment="${c.rgb.join(',')}" aria-label="${c.name}" title="${c.name}"${same(c) ? ' aria-pressed="true"' : ''} style="--pig:${css(c.rgb)}"></button>`).join('')}</div>`,
+      kind === 'eraser' ? '' : `<div class="range" role="group" aria-label="Every colour">${RANGE.map((c) => `<button type="button" class="pig" data-pigment="${c.rgb.join(',')}" aria-label="${c.name}" title="${c.name}"${same(c) ? ' aria-pressed="true"' : ''} style="--pig:${css(c.rgb)}"></button>`).join('')}</div>`,
       kind === 'eraser' ? '' : `<div class="keep" role="group" aria-label="Your colours"><span class="k">Kept</span>${kept
         .map((c, i) => `<button type="button" class="pig kept" data-pigment="${c.rgb.join(',')}" aria-label="Your colour ${i + 1}" title="Your colour" style="--pig:${css(c.rgb)}"><i data-forget="${i}" role="button" aria-label="Let it go" title="Let it go">×</i></button>`)
         .join('')}<button type="button" class="pig add" data-keep="1" aria-label="Keep this colour" title="Keep this colour">${ICON.plus}</button></div>`,
@@ -289,7 +317,7 @@ export class InkUI {
         : '',
       slider({ k: 'size', min: rng.size[0], max: rng.size[1], step: 0.05, value: st.size, name: 'Thickness', cls: 'wedge' }),
       kind !== 'eraser'
-        ? slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', style: `--tr:linear-gradient(90deg,${css(now, 0.12)},${css(now)})` })
+        ? `<div class="pc-row">${slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', style: `--tr:linear-gradient(90deg,${css(now, 0.12)},${css(now)})` })}<output class="pc-out" aria-label="Opacity">${Math.round(alpha * 100)}%</output></div>`
         : '',
       kind !== 'eraser' ? slider({ k: 'pressure', min: 0, max: 1, step: 0.05, value: st.pressure, name: 'How much it follows your pressure', from: 'press' }) : '',
       kind !== 'eraser' ? slider({ k: 'smooth', min: 0, max: 1, step: 0.05, value: st.smooth, name: 'Steadiness', from: 'steady' }) : '',

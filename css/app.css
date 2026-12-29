@@ -2014,12 +2014,54 @@ body[data-mode='reading']:not([data-chrome='hidden']) #toast {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
+  gap: 16px;
+  padding-bottom: 14vh;
+  box-sizing: border-box;
   z-index: 5;
   pointer-events: none;
 }
 #empty button {
   pointer-events: auto;
+}
+#empty .hello {
+  text-align: center;
+  max-width: 34ch;
+  margin-bottom: -6px;
+  padding: 10px 16px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+/* (a wide window draws a taller shelf: the words keep clear of its top edge) */
+@media (min-width: 700px) {
+  #empty {
+    padding-bottom: 22vh;
+  }
+}
+#empty .hello h1 {
+  margin: 0 0 6px;
+  font: 600 30px/1.1 var(--serif, Georgia, serif);
+  letter-spacing: 0.01em;
+  color: var(--fg);
+}
+#empty .hello p,
+#empty .fine {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text2);
+}
+#empty .fine {
+  font-size: 13px;
+  max-width: 36ch;
+  text-align: center;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+}
+#empty .fine a {
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: underline;
 }
 #empty-add {
   width: 104px;

@@ -350,7 +350,7 @@ export async function exportAnnotated(meta, notes = []) {
   // Her margin notes are writing on the page, so they are printed onto it: the same drawing that is on the screen, made
   // into a picture of that page and laid over it (a hand is not a path, and the letters keep their shapes this way).
   {
-    const byPage = hand.handStrokes(notes);
+    const byPage = hand.handStrokes(notes, boxAspect);
     if (byPage.size) {
       await hand.ready().catch(() => {});
       for (const [pageNum, strokes] of byPage) {

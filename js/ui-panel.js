@@ -27,6 +27,8 @@ const read = (m) => (m.pages ? Math.min(100, Math.round((100 * readTo(m)) / m.pa
 /** The four shelves, in a word: what the chip in each row says, and what tapping it goes on to. */
 const STATUS_SHORT = { reading: 'Reading', want: 'Want', read: 'Read', later: 'Later' };
 const STATUS_NEXT = { reading: 'want', want: 'read', read: 'later', later: 'reading' };
+/** A finished book wears a small tulip: the same flower the streak grows, one for each book read to the end. */
+const TULIP = `<svg class="tulip-mark" viewBox="0 0 24 34" aria-label="finished" role="img"><path d="M12 33V15" stroke="#6d8a52" stroke-width="1.6" fill="none"/><path d="M12 27c-3.4-.4-5.6-2.6-6-6 3 .2 5.2 2.2 6 6z" fill="#79955c"/><path d="M12 22c3.4-.4 5.6-2.6 6-6-3 .2-5.2 2.2-6 6z" fill="#79955c"/><path d="M12 15c-4-.4-6-3.4-5-8 1.6 1.6 2.8 3.6 3.4 5.2C10 8.6 10.6 5.6 12 3c1.4 2.6 2 5.6 1.6 9.2.6-1.6 1.8-3.6 3.4-5.2 1 4.6-1 7.6-5 8z" fill="#6b4a7a"/></svg>`;
 const STATUS_LABEL = { reading: 'Currently reading', want: 'Want to read', read: 'Read', later: 'Save for later' };
 
 /** A bin that asks before it acts: ✓ does it, × doesn't. */
@@ -113,7 +115,7 @@ export class PanelUI {
            const s = spineSize(app, m);
            const p = read(m);
            const st = statusOf(m);
-           return `<li><button type="button" data-id="${esc(m.id)}" class="${cur && cur.id === m.id ? 'here' : ''}"><span class="tick" aria-hidden="true">${ICON.check}</span><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}<span class="pg" role="img" aria-label="${p} percent read"><i style="--p:${p}%"></i></span></span>${p ? `<span class="ring" style="--p:${p}" role="img" aria-label="${p} percent read"></span>` : ''}</button><button type="button" class="st" data-st="${esc(m.id)}" aria-label="Status: ${esc(STATUS_LABEL[st])}. Tap to change.">${esc(STATUS_SHORT[st])}</button></li>`;
+           return `<li><button type="button" data-id="${esc(m.id)}" class="${cur && cur.id === m.id ? 'here' : ''}"><span class="tick" aria-hidden="true">${ICON.check}</span><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}${st === 'read' ? TULIP : ''}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}<span class="pg" role="img" aria-label="${p} percent read"><i style="--p:${p}%"></i></span></span>${p ? `<span class="ring" style="--p:${p}" role="img" aria-label="${p} percent read"></span>` : ''}</button><button type="button" class="st" data-st="${esc(m.id)}" aria-label="Status: ${esc(STATUS_LABEL[st])}. Tap to change.">${esc(STATUS_SHORT[st])}</button></li>`;
          })
          .join('')}</ul>
        <div id="to-bin" class="to-bin" hidden><button type="button" class="btn" data-act="bin" aria-label="Removed books" title="Removed books">${ICON.trash}<b></b></button></div>`,
@@ -238,7 +240,7 @@ export class PanelUI {
       `<ul class="rows books">${gone
         .map((m) => {
           const s = spineSize(app, m);
-          return `<li><button type="button" data-id="${esc(m.id)}" aria-label="Bring back ${esc(m.title)}"><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${ICON.undo}</button></li>`;
+          return `<li><button type="button" data-id="${esc(m.id)}" aria-label="Bring back ${esc(m.title)}"><span class="sp" aria-hidden="true"><i class="cloth" data-kind="${bindingKind(m.look)}" style="--w:${s.w};--h:${s.h};--c:${m.look.cloth}"></i></span><span class="w"><b>${esc(m.title)}${st === 'read' ? TULIP : ''}</b>${m.author ? `<small>${esc(m.author)}</small>` : ''}</span>${ICON.undo}</button></li>`;
         })
         .join('')}</ul><section>${binRow('empty', 'Delete them for good', 'Delete them for good')}</section>`,
     );

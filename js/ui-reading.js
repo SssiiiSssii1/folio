@@ -208,12 +208,14 @@ export class ReadingUI {
          <div class="ms-sheet">
            <button type="button" class="ms-x" data-act="close" aria-label="Close">${ICON.close}</button>
            <div class="ms-frame">
-             <header class="ms-arch">
-               ${ARCH}
+             <header class="ms-title">
                <h1>Your reading</h1>
              </header>
              <section class="ms-run">
-               <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
+               <div class="ms-run-in">
+                 <div class="ms-tulip">${tulip(run.days)}</div>
+                 <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
+               </div>
              </section>
              <section class="ms-week">
                <div class="ms-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
@@ -298,16 +300,77 @@ function aimWords(minutes) {
 }
 
 /** The mihrab: a pointed arch on a plinth, an eight-point star at its crown, the title standing inside it. */
-const ARCH = `<svg class="ms-arch-svg" viewBox="0 0 200 114" aria-hidden="true" focusable="false">
-  <path d="M28 114 V68 C28 44 50 35 66 27 C82 19 93 12 100 3 C107 12 118 19 134 27 C150 35 172 44 172 68 V114" fill="none" stroke="var(--lapis)" stroke-width="2.4"/>
-  <path d="M36 114 V70 C36 48 56 40 71 32 C86 24 95 18 100 10 C105 18 114 24 129 32 C144 40 164 48 164 70 V114" fill="none" stroke="var(--gold)" stroke-width="1.1"/>
-  <path d="M20 113.4 H180" stroke="var(--gold)" stroke-width="1.4"/>
-  <g transform="translate(100 40)" fill="var(--gold)">
-    <path d="M0-11.5 3.4-3.4 11.5 0 3.4 3.4 0 11.5-3.4 3.4-11.5 0-3.4-3.4Z"/>
-    <path d="M0-11.5 3.4-3.4 11.5 0 3.4 3.4 0 11.5-3.4 3.4-11.5 0-3.4-3.4Z" transform="rotate(45)"/>
-    <circle r="2.4" fill="var(--parch)"/>
+const ARCH = `<svg class="ms-arch-svg" viewBox="0 0 200 152" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="ms-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d5f24"/>
+      <stop offset=".18" stop-color="#c9a75c"/>
+      <stop offset=".42" stop-color="#f0dda6"/>
+      <stop offset=".58" stop-color="#e8cf8e"/>
+      <stop offset=".82" stop-color="#b8934a"/>
+      <stop offset="1" stop-color="#6f5320"/>
+    </linearGradient>
+    <linearGradient id="ms-gold-2" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b8934a"/>
+      <stop offset=".5" stop-color="#f3e2b4"/>
+      <stop offset="1" stop-color="#8a6a2a"/>
+    </linearGradient>
+  </defs>
+  <!-- the headpiece itself: a pointed arch filled with gold, edged in lapis -->
+  <path d="M26 150 V74 C26 46 52 34 70 25 C86 17 95 9 100 2 C105 9 114 17 130 25 C148 34 174 46 174 74 V150 Z" fill="url(#ms-gold)" stroke="#6d5120" stroke-width="1"/>
+  <path d="M34 150 V77 C34 52 57 41 74 32 C88 25 96 18 100 12 C104 18 112 25 126 32 C143 41 166 52 166 77 V150" fill="none" stroke="#1f3a68" stroke-width="2.2"/>
+  <path d="M39 150 V78 C39 56 60 46 77 37 C90 30 97 24 100 19 C103 24 110 30 123 37 C140 46 161 56 161 78 V150" fill="none" stroke="#f7ecd0" stroke-width="1" opacity=".65"/>
+  <!-- small palmettes at the shoulders, in the same gold, darker -->
+  <g fill="#6d5120" opacity=".55">
+    <path d="M100 34 C104 38 108 40 112 40 C108 44 104 44 100 42 C96 44 92 44 88 40 C92 40 96 38 100 34 Z"/>
+    <circle cx="72" cy="60" r="2.2"/><circle cx="128" cy="60" r="2.2"/>
+    <circle cx="72" cy="96" r="1.6"/><circle cx="128" cy="96" r="1.6"/>
   </g>
+  <!-- the eight-point star at the crown, in lapis with a gold heart -->
+  <g transform="translate(100 58)">
+    <path d="M0-13 3.8-3.8 13 0 3.8 3.8 0 13-3.8 3.8-13 0-3.8-3.8Z" fill="#1f3a68"/>
+    <path d="M0-13 3.8-3.8 13 0 3.8 3.8 0 13-3.8 3.8-13 0-3.8-3.8Z" transform="rotate(45)" fill="#1f3a68" opacity=".85"/>
+    <circle r="3" fill="url(#ms-gold-2)"/>
+  </g>
+  <!-- the plinth the arch stands on -->
+  <rect x="14" y="148" width="172" height="4" fill="url(#ms-gold-2)" stroke="#6d5120" stroke-width=".6"/>
 </svg>`;
+
+/** The run of days as a tulip: a leaf for each day read in a row, and the flower the stem carries. */
+function tulip(days) {
+  const n = Math.max(0, Math.min(9, days | 0));
+  const leaf = (i) => {
+    const side = i % 2 ? 1 : -1;
+    const y = 150 - i * 15;
+    const out = 60 + side * 26;
+    const mid = 60 + side * 14;
+    return `<path d="M60 ${y} C${mid} ${y - 4} ${out - side * 4} ${y - 12} ${out} ${y - 26} C${mid + side * 4} ${y - 16} ${mid - side * 2} ${y - 8} 60 ${y} Z" fill="url(#leafG)" stroke="#4f6a3a" stroke-width=".6"/>`;
+  };
+  return `<svg class="ms-tulip-svg" viewBox="0 0 120 200" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="petalG" x1="0" y1="1" x2=".4" y2="0">
+        <stop offset="0" stop-color="#5c3f66"/>
+        <stop offset=".45" stop-color="#7d5b87"/>
+        <stop offset="1" stop-color="#a184ab"/>
+      </linearGradient>
+      <linearGradient id="leafG" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0" stop-color="#5d7a46"/>
+        <stop offset=".6" stop-color="#79955c"/>
+        <stop offset="1" stop-color="#9ab377"/>
+      </linearGradient>
+    </defs>
+    <path d="M60 196 C57 150 63 108 60 62" fill="none" stroke="#5d7a46" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M62 120 C74 112 80 100 80 86" fill="none" stroke="#6d8a52" stroke-width="1.8"/>
+    <path d="M80 86 C75 84 71 76 72 68 C79 71 83 78 80 86 Z" fill="url(#petalG)" opacity=".9"/>
+    ${Array.from({ length: n }, (_, i) => leaf(i)).join('')}
+    <path d="M60 58 C44 56 36 38 42 20 C48 28 52 38 55 46 C52 32 55 16 60 8 C65 16 68 32 65 46 C68 38 72 28 78 20 C84 38 76 56 60 58 Z" fill="url(#petalG)" stroke="#4a3253" stroke-width=".8"/>
+    <path d="M60 50 C53 46 49 36 50 26 C55 34 58 42 60 50 Z" fill="#b79cc0" opacity=".55"/>
+    <path d="M60 50 C67 46 71 36 70 26 C65 34 62 42 60 50 Z" fill="#4a3253" opacity=".35"/>
+    <path d="M28 196 H92" stroke="#a8823c" stroke-width="1.2" opacity=".7"/>
+    <path d="M34 196 C34 190 32 186 28 182 C34 184 38 188 38 196 Z" fill="#79955c" opacity=".8"/>
+    <path d="M86 196 C86 190 88 186 92 182 C86 184 82 188 82 196 Z" fill="#79955c" opacity=".8"/>
+  </svg>`;
+}
 
 /** One day of the week as a candle on a brass stand: lit when she read on it, cold when she did not. */
 function candle(day, today) {
@@ -317,22 +380,46 @@ function candle(day, today) {
   const said = `${name}, ${lit ? 'read' : 'not read'}${today ? ', today' : ''}`;
   const k = day.date;
   return `<div class="ms-candle${lit ? ' lit' : ''}${today ? ' today' : ''}" role="img" aria-label="${said}">
-    <svg viewBox="0 0 40 68" focusable="false" aria-hidden="true">
+    <svg viewBox="0 0 44 76" focusable="false" aria-hidden="true">
       <defs>
-        <linearGradient id="wax${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6d4ae"/><stop offset=".42" stop-color="#f8efdb"/><stop offset="1" stop-color="#d6c19a"/></linearGradient>
-        <linearGradient id="brass${k}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6f5320"/><stop offset=".4" stop-color="#c8a45c"/><stop offset="1" stop-color="#6a4e1e"/></linearGradient>
-        <radialGradient id="glow${k}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".8"/><stop offset=".55" stop-color="#ffb347" stop-opacity=".22"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
-        <linearGradient id="flame${k}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#d9501c"/><stop offset=".4" stop-color="#ffab33"/><stop offset="1" stop-color="#ffeaa8"/></linearGradient>
+        <linearGradient id="wax${k}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#d8c39b"/>
+          <stop offset=".22" stop-color="#f8efdb"/>
+          <stop offset=".62" stop-color="#efe0c0"/>
+          <stop offset="1" stop-color="#c9b389"/>
+        </linearGradient>
+        <linearGradient id="brass${k}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#5e451a"/>
+          <stop offset=".3" stop-color="#d0ad64"/>
+          <stop offset=".55" stop-color="#a9853f"/>
+          <stop offset="1" stop-color="#5a421a"/>
+        </linearGradient>
+        <radialGradient id="glow${k}" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#ffd489" stop-opacity=".85"/>
+          <stop offset=".5" stop-color="#ffb347" stop-opacity=".26"/>
+          <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="flame${k}" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#cf4a17"/>
+          <stop offset=".42" stop-color="#ffa62e"/>
+          <stop offset="1" stop-color="#fff0bd"/>
+        </linearGradient>
       </defs>
-      ${lit ? `<circle class="ms-glow" cx="20" cy="15" r="14" fill="url(#glow${k})"/>` : ''}
-      <path d="M14.4 28 H25.6 L26.6 56 H13.4 Z" fill="url(#wax${k})"/>
-      <path d="M14.4 28 H17.4 L16.6 56 H13.4 Z" fill="#fff" opacity="${lit ? 0.32 : 0.16}"/>
-      <rect x="19.1" y="23.4" width="1.8" height="5" fill="#3b2f1c"/>
-      <path d="M9.5 55 H30.5 L27.4 63.6 H12.6 Z" fill="url(#brass${k})"/>
-      <ellipse cx="20" cy="55" rx="10.5" ry="2.6" fill="url(#brass${k})"/>
-      <ellipse cx="20" cy="55" rx="6.4" ry="1.4" fill="#3a2a10" opacity=".5"/>
-      <ellipse cx="20" cy="63.4" rx="7.6" ry="1.6" fill="#6a4e1e" opacity=".55"/>
-      ${lit ? `<path class="ms-flame" d="M20 4 C24 10 26.4 13.6 26.4 17.4 a6.4 6.4 0 0 1-12.8 0 C13.6 13.6 16 10 20 4 Z" fill="url(#flame${k})"/><path d="M20 12.4 C21.9 15.6 22.8 17.2 22.8 19 a2.8 2.8 0 0 1-5.6 0 c0-1.8 .9-3.4 2.8-6.6 Z" fill="#fff7dc" opacity=".9"/>` : ''}
+      <!-- the shadow it throws on the page -->
+      <ellipse cx="24" cy="70.5" rx="13" ry="2.6" fill="#7a5c22" opacity=".22"/>
+      ${lit ? `<circle class="ms-glow" cx="22" cy="18" r="15" fill="url(#glow${k})"/>` : ''}
+      <!-- wax: a body, a rounded melted top, a few drips down the side -->
+      <path d="M15 30 h14 l1.6 33 h-17.2 Z" fill="url(#wax${k})"/>
+      <path d="M15 30 q7 -3.4 14 0 q-3.4 2.4 -7 2.4 q-3.6 0 -7 -2.4 Z" fill="#fbf4e4" opacity=".9"/>
+      <path d="M16.6 33 q-1.4 6 -.6 12 q1 .6 2 -.2 q-.8 -6 .2 -11.8 Z" fill="#fbf4e4" opacity=".75"/>
+      <path d="M26.4 34 q1.2 5 .6 9.4 q-1 .5 -1.8 -.2 q.6 -4.6 -.4 -9.2 Z" fill="#e7d6b2" opacity=".8"/>
+      <rect x="21.1" y="24.6" width="1.8" height="6" fill="#3b2f1c"/>
+      <!-- the brass stand: a cup, a rim, a foot, each with its own light -->
+      <path d="M11.5 60 h21 l-3.4 8.6 h-14.2 Z" fill="url(#brass${k})"/>
+      <ellipse cx="22" cy="60" rx="10.6" ry="2.8" fill="url(#brass${k})"/>
+      <ellipse cx="22" cy="60" rx="6.6" ry="1.5" fill="#2f220c" opacity=".55"/>
+      <ellipse cx="22" cy="68.4" rx="7.8" ry="1.7" fill="#5a421a" opacity=".6"/>
+      ${lit ? `<path class="ms-flame" d="M22 5 C26.2 11.6 28.8 15.6 28.8 19.8 a6.8 6.8 0 0 1-13.6 0 C15.2 15.6 17.8 11.6 22 5 Z" fill="url(#flame${k})"/><path d="M22 13.4 C23.9 16.8 24.9 18.5 24.9 20.4 a2.9 2.9 0 0 1-5.8 0 c0-1.9 1-3.6 2.9-7 Z" fill="#fff9e2" opacity=".92"/>` : ''}
     </svg>
     <span class="ms-day">${when.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
   </div>`;

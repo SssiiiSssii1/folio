@@ -4609,3 +4609,63 @@ body[data-mode='reading'] #ledge {
   white-space: nowrap;
   color: rgba(36, 31, 28, 0.6);
 }
+
+/* ---- the days a book has: started, the day to finish by, finished ---- */
+.rd .rd-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
+  margin: 8px 0 0;
+  font: italic 400 13.5px/1.35 'Folio Serif', Georgia, serif;
+  color: rgba(36, 31, 28, 0.62);
+}
+/* the words are what she reads; the day field lies over them, unseen, so a tap on the words opens the days */
+.rd .rd-due {
+  position: relative;
+  border-bottom: 1px dotted rgba(36, 31, 28, 0.42);
+  color: rgba(36, 31, 28, 0.72);
+}
+.rd .rd-due input {
+  position: absolute;
+  inset: -6px 0;
+  width: 100%;
+  height: calc(100% + 12px);
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  cursor: pointer;
+}
+.rd .rd-dates.late,
+.rd .rd-dates.late .rd-due {
+  color: #8a2b2b;
+}
+.rd .rd-dates.late .rd-due {
+  border-bottom-color: rgba(138, 43, 43, 0.5);
+}
+.rd .rd-date-in {
+  padding: 1px 4px;
+  border: 0;
+  border-bottom: 1px dotted rgba(36, 31, 28, 0.42);
+  border-radius: 0;
+  background: none;
+  font: 400 13.5px/1.35 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+}
+.rd-day-one + .rd-day-one {
+  margin-top: 8px;
+}
+.rd-day-dates {
+  margin: 2px 0 0;
+  font: italic 400 12.5px/1.3 'Folio Serif', Georgia, serif;
+  color: rgba(36, 31, 28, 0.6);
+}
+.rd .rd-done .rd-book + .rd-book {
+  margin-top: 10px;
+}
+/* the same line on the shelf: the days a book has, under its author */
+.rows.books .w small.dates {
+  font-style: italic;
+  color: rgba(36, 31, 28, 0.6);
+}

@@ -49,6 +49,12 @@ export const CHART = (() => {
   return out;
 })();
 
+function hslRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+  return [f(0), f(8), f(4)];
+}
 function hslToRgb(h, s, l) {
   const f = (n) => {
     const k = (n + h / 30) % 12;
@@ -301,6 +307,20 @@ export class InkUI {
     const now = inkSettings.rgbOf(tool);
     const alpha = inkSettings.alphaOf(tool);
     const same = (c) => c.rgb[0] === now[0] && c.rgb[1] === now[1] && c.rgb[2] === now[2];
+    if (kind === 'marker') {
+      pop.innerHTML = [
+        '<canvas id="ip-preview" aria-hidden="true"></canvas>',
+        `<div class="hl-five" role="radiogroup" aria-label="The five washes">${MARKER_COLORS.slice(0, 5)
+          .map((c) => `<button type="button" role="radio" class="hl-dot" data-color="${c.id}" aria-checked="${!st.rgb && c.id === st.color}" aria-label="${c.name}" title="${c.name}" style="--wash:${c.ui}"></button>`)
+          .join('')}</div>`,
+        `<div class="wheel-wrap"><canvas id="ip-wheel" aria-label="Any other colour" role="slider" tabindex="0" aria-valuetext="Her own colour"></canvas><span class="wheel-knob" aria-hidden="true" style="--knob:${css(now)}"></span></div>`,
+        `<div class="pc-row">${slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', style: `--tr:linear-gradient(90deg,${css(now, 0.12)},${css(now)})` })}<output class="pc-out" aria-label="Opacity">${Math.round(alpha * 100)}%</output></div>`,
+      ].join('');
+      this.drawWheel();
+      this.drawInkPreview();
+      this.placePop();
+      return;
+    }
     pop.innerHTML = [
       '<canvas id="ip-preview" aria-hidden="true"></canvas>',
       kind === 'eraser' ? '' : `<div class="range" role="group" aria-label="Every colour">${RANGE.map((c) => `<button type="button" class="pig" data-pigment="${c.rgb.join(',')}" aria-label="${c.name}" title="${c.name}"${same(c) ? ' aria-pressed="true"' : ''} style="--pig:${css(c.rgb)}"></button>`).join('')}</div>`,
@@ -336,6 +356,47 @@ export class InkUI {
     }
     this.drawInkPreview();
     this.placePop();
+  }
+
+  /** The wheel: hue round the rim, strength out to it, at the light of a wash on paper. Tap anywhere for that colour. */
+  drawWheel() {
+    const cv = $('ip-wheel');
+    if (!cv) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const d = Math.round((cv.clientWidth || 148) * dpr);
+    cv.width = cv.height = d;
+    const x = cv.getContext('2d');
+    const img = x.createImageData(d, d);
+    const R = d / 2;
+    for (let py = 0; py < d; py++) {
+      for (let px = 0; px < d; px++) {
+        const dx = px - R + 0.5, dy = py - R + 0.5;
+        const r = Math.hypot(dx, dy) / R;
+        const i = (py * d + px) * 4;
+        if (r > 1) { img.data[i + 3] = 0; continue; }
+        const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+        const [rr, gg, bb] = hslRgb(hue, Math.min(1, r * 1.05), 0.78 - r * 0.22);
+        img.data[i] = rr; img.data[i + 1] = gg; img.data[i + 2] = bb;
+        img.data[i + 3] = r > 0.97 ? Math.round(255 * (1 - (r - 0.97) / 0.03)) : 255;
+      }
+    }
+    x.putImageData(img, 0, 0);
+    if (cv.dataset.wired) return;
+    cv.dataset.wired = '1';
+    const pick = (ev) => {
+      const b = cv.getBoundingClientRect();
+      const dx = (ev.clientX - b.left - b.width / 2) / (b.width / 2);
+      const dy = (ev.clientY - b.top - b.height / 2) / (b.height / 2);
+      const r = Math.min(1, Math.hypot(dx, dy));
+      const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+      const rgb = hslRgb(hue, Math.min(1, r * 1.05), 0.78 - r * 0.22);
+      inkSettings.set(this.inkTool, 'rgb', rgb);
+      this.buildInkPop();
+      this.inkTools();
+      this.syncInkRow();
+      this.toast('Her own highlighter', 1100);
+    };
+    cv.addEventListener('pointerdown', (ev) => { ev.preventDefault(); pick(ev); });
   }
 
   drawInkPreview() {

@@ -15,6 +15,49 @@ import { goal, setGoal, spoken, streak, week, progressOf, weekday } from './read
 import { readExport, planImport } from './goodreads.js';
 import * as store from './store.js';
 
+/** What the cat says when the run has broken. One place, so the words are easy to change. */
+export const CAT_SAYS = {
+  big: 'The cat has questions.',
+  small: 'why did you stop reading, my darling?',
+};
+
+/** The cat itself, in pixels, in colour: a grey tabby with big dark eyes and a question beside it. */
+const CAT = [
+  '..d..............d..',
+  '..dd............dd..',
+  '..ddd..........ddd..',
+  '..ddddd......ddddd..',
+  '..dddddddddddddddd..',
+  '..ddmmmmmmmmmmmmdd..',
+  '..dmmllllllllllmmd..',
+  '..dmllllllllllllmd..',
+  '..dmllllllllllllmd..',
+  '..dmlkkkllllkkklmd..',
+  '..dmlkwkllllkwklmd..',
+  '..dmlkkkllllkkklmd..',
+  '..dmllllllllllllmd..',
+  '..dmllllkppkllllmd..',
+  '..dmllllllllllllmd..',
+  '..dmlkllklllkllklmd.',
+  '..dmlllllllllllllmd.',
+  '...ddmmmmmmmmmmmdd..',
+];
+
+function cat() {
+  const colours = { d: '#6d6a67', m: '#8f8b87', l: '#b8b3ad', k: '#241f1c', w: '#fdfbf4', p: '#b5777d' };
+  const cells = [];
+  CAT.forEach((row, y) => {
+    [...row].forEach((c, x) => {
+      if (c === '.') return;
+      cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colours[c]}"/>`);
+    });
+  });
+  return `<svg class="ms-cat" viewBox="0 0 24 18" shape-rendering="crispEdges" role="img" aria-label="A cat, asking">
+    ${cells.join('')}
+    <text x="20" y="13.6" font-size="6.4" fill="#9c2a1e" font-family="Georgia, serif">?</text>
+  </svg>`;
+}
+
 const LEDGE_BOOKS = 6; // how many books stand on the slip before it says no more
 
 export class ReadingUI {
@@ -213,8 +256,12 @@ export class ReadingUI {
              </header>
              <section class="ms-run">
                <div class="ms-run-in">
-                 <div class="ms-tulip">${tulip(run.days)}</div>
-                 <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
+                 ${
+                   run.days === 0 && run.best > 0
+                     ? `<div class="ms-cat-box">${cat()}<p class="ms-cat-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
+                     : `<div class="ms-tulip">${tulip(run.days)}</div>
+                        <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>`
+                 }
                </div>
              </section>
              <section class="ms-week">

@@ -4427,3 +4427,51 @@ body[data-mode='reading'] #ledge {
 .rd .rd-btn {
   border: 1px solid rgba(36, 31, 28, 0.22);
 }
+/* a day, opened from its candle */
+.rd .ms-candle {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rd .rd-day {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(36, 31, 28, 0.16);
+}
+.rd-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rd-day-when {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font: italic 400 14px/1.2 'Folio Serif', Georgia, serif;
+  color: rgba(36, 31, 28, 0.62);
+}
+.rd-step {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(36, 31, 28, 0.2);
+  border-radius: 2px;
+  background: #fffdf8;
+  font: 400 19px/1 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+  cursor: pointer;
+}
+.rd-day-book {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 0;
+  font: 400 15px/1.3 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+}
+.rd-day-book span {
+  font-style: italic;
+  color: rgba(36, 31, 28, 0.62);
+  white-space: nowrap;
+}

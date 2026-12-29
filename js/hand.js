@@ -382,7 +382,8 @@ export function drawHand(ctx, s, W, H) {
     const j4 = r();
     ctx.save();
     if (where === 'free') {
-      ctx.translate(u * W + em * 0.3 + j2 * em * 0.05, v * H + em * 0.85 + i * lineH);
+      // (a note she placed by tapping starts exactly at her point; a fitted one is nudged clear of the words)
+      ctx.translate(u * W + (s.exact ? 0 : em * 0.3) + j2 * em * 0.05, v * H + (s.exact ? 0 : em * 0.85) + i * lineH);
       ctx.rotate(j1 * 0.012);
     } else {
       const col = Math.floor(i / p.perCol);
@@ -415,7 +416,7 @@ export function drawHand(ctx, s, W, H) {
 
 /** The mark a note draws as: the same shape as any other on the page, so it is kept, undone and exported like one. */
 export function handStroke(note) {
-  const where = note.handWhere || 'right';
+  const where = note.handWhere === 'tap' ? 'free' : note.handWhere || 'right';
   const v = note.handV == null ? HAND_TOP : note.handV;
   const u = note.handU == null ? (where === 'left' ? 1 - HAND_EDGE : where === 'free' ? 0.2 : HAND_EDGE) : note.handU;
   return {
@@ -426,6 +427,7 @@ export function handStroke(note) {
     w: HAND_SIZES[note.handSize] || HAND_SIZES.m,
     handSize: note.handSize || 'm',
     where,
+    exact: note.handWhere === 'tap',
     u,
     v,
     seed: handSeed(note.id || note.text),
@@ -591,18 +593,24 @@ export function placeForSelection(sel, p, lines) {
     const clear = (uu, vv) =>
       uu >= 0.012 && vv >= 0.012 && uu + p.across <= 0.988 && vv + p.along <= 0.988 &&
       !boxes.some((b) => uu < b.x1 && uu + p.across > b.x0 && vv < b.y1 && vv + p.along > b.y0);
-    const reach = 0.14;
-    for (let step = 0; step <= Math.round(reach / 0.004) && !placed; step++) {
-      const uu = besideU + side * step * 0.004;
-      if (uu < 0.012 || uu + p.across > 0.988) break;
-      for (const dv of [0, 0.008, -0.008, 0.016, -0.016]) {
-        const vv = Math.min(Math.max(besideV + dv, 0.012), 0.988 - p.along);
-        if (clear(uu, vv)) {
-          u = uu;
-          v = vv;
-          placed = true;
-          break;
-        }
+    // Above the line she pointed at, as she asked: the writing stands in the whitespace over that line, level with the
+    // words she marked, and it never sits on the line itself or over a glyph. Below the line is the second try, the
+    // margin the last.
+    const nearU = () => Math.min(Math.max(sel.x0, 0.012), Math.max(0.012, 0.988 - p.across));
+    const tries = [
+      { v: sel.y0 - p.along - 0.006, u: nearU() },
+      { v: sel.y1 + 0.006, u: nearU() },
+      { v: mid - p.along / 2, u: sel.x1 + 0.014 },
+      { v: mid - p.along / 2, u: sel.x0 - p.across - 0.014 },
+    ];
+    for (const t of tries) {
+      const vv = Math.min(Math.max(t.v, 0.012), Math.max(0.012, 0.988 - p.along));
+      const uu = Math.min(Math.max(t.u, 0.012), Math.max(0.012, 0.988 - p.across));
+      if (clear(uu, vv)) {
+        u = uu;
+        v = vv;
+        placed = true;
+        break;
       }
     }
   }
@@ -624,6 +632,9 @@ export function placeForSelection(sel, p, lines) {
       v = below ? by1 + 0.012 : above ? by0 - 0.012 - p.along : Math.min(Math.max(mid - p.along / 2, 0.012), 0.988 - p.along);
     }
   }
+  // never off the paper: the writing is pulled back inside whatever the placement worked out to
+  u = Math.min(Math.max(u, 0.012), Math.max(0.012, 0.988 - p.across));
+  v = Math.min(Math.max(v, 0.012), Math.max(0.012, 0.988 - p.along));
   return { u, v, placed };
 }
 

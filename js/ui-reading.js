@@ -231,7 +231,6 @@ export class ReadingUI {
                <div class="ms-set">
                  <span class="ms-hm"><input id="ms-h" inputmode="numeric" aria-label="Hours a day" value="${Math.floor(want / 60)}" autocomplete="off"><i>h</i><input id="ms-m" inputmode="numeric" aria-label="Minutes a day" value="${want % 60}" autocomplete="off"><i>min</i></span>
                </div>
-               <div class="ms-picks" role="group" aria-label="Quick picks">${[10, 15, 20, 30, 45, 60].map((n) => `<button type="button" data-goal="${n}" aria-pressed="${n === want}">${n === 60 ? '1 h' : `${n} m`}</button>`).join('')}</div>
              </section>
              ${
                book

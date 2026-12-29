@@ -4007,3 +4007,27 @@ body[data-mode='reading'] #ledge {
 .ms-run {
   padding: 30px 22px;
 }
+
+/* When the run has broken the cat asks about it, in pixels, beside the words it says */
+.ms-cat-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ms-cat {
+  flex: none;
+  width: 96px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.ms-cat-say b {
+  display: block;
+  font: 400 17px/1.2 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+}
+.ms-cat-say span {
+  display: block;
+  margin-top: 4px;
+  font: 400 13px/1.3 'Amiri', serif;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}

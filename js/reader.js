@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OpenBook } from './openbook.js';
 import { Leaf } from './leaf.js';
+import { CUT_OFF_DAYS, daysLeft } from './reading.js';
 import { LV, NR } from './airleaf.js';
 import { NARC, STATIONS } from './block.js';
 import { BookLight } from './booklight.js';
@@ -264,6 +265,9 @@ export class Reader {
         app.ui.toast(err.message || 'Could not open this PDF.');
       });
 
+    // (how long it had been left, counted before this open becomes the newest one: the book's own page says it)
+    const away = daysLeft(this.meta);
+    this.meta.leftFor = away != null && away > CUT_OFF_DAYS ? away : 0;
     this.meta.openedAt = Date.now();
     store.putBook(this.meta).catch(() => {});
     app.ui.setReading(true, this);

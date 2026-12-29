@@ -869,6 +869,13 @@ export class NotesUI {
     }
     if (!r.isOpen || !r.ink) return;
     r.ink.setHand(hand.handStrokes(list));
+    // the page's words may not have been read yet when the book opens: lay the notes again once they are, so an arrow is
+    // routed round the text rather than drawn straight through it
+    const wants = list.some((n) => n && (n.handSel || n.handArrow) && !n.handLines);
+    if (wants && r.text && r.text.words && (this._relay = (this._relay || 0) + 1) < 8) {
+      clearTimeout(this._relayT);
+      this._relayT = setTimeout(() => this.syncHand().catch(() => {}), 1500);
+    }
   }
 
   /** The notes on the pages in view, as marks over the paper. */

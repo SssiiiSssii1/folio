@@ -3,6 +3,7 @@
 import { ICON, nameIt } from './icons.js';
 import { status as statusOf } from './arrange.js';
 import { dateLine } from './reading.js';
+import { setTurnSound, turnSound, warm } from './sound.js';
 import { sectionsOf } from './arrange.js';
 import { fromOf, pageOf, readTo } from './leaves.js';
 import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './binding.js';
@@ -328,7 +329,8 @@ export class PanelUI {
        <div data-pane="app">
          <section><h3>Paper</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div>
-         <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div></section>
+         <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div>
+         <div class="line"><span>Page-turn sound<br><span class="quiet">A sheet of paper turning, when a page goes over. Off unless you turn it on.</span></span><button type="button" class="switch" id="st-sound" role="switch" aria-checked="${turnSound()}" aria-label="A sound when a page turns"></button></div></section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
 
          <section><h3>Translate</h3>
@@ -360,6 +362,17 @@ export class PanelUI {
     wear.addEventListener('click', () => {
       app.setLivingWear(!app.livingWear);
       wear.setAttribute('aria-checked', String(app.livingWear));
+    });
+    const sound = body.querySelector('#st-sound');
+    sound.addEventListener('click', () => {
+      const on = !turnSound();
+      setTurnSound(on);
+      sound.setAttribute('aria-checked', String(on));
+      if (on) {
+        warm();
+        // (a turn's worth of paper, so she hears what she has just switched on)
+        import('./sound.js').then((m) => m.playTurn()).catch(() => {});
+      }
     });
     const through = body.querySelector('#st-through');
     through.addEventListener('click', () => {

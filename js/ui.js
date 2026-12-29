@@ -16,6 +16,7 @@ import { CatalogueUI } from './ui-catalogue.js';
 
 import { NotesUI } from './ui-notes.js';
 import { ExtraUI } from './ui-extras.js';
+import { ReadingUI } from './ui-reading.js';
 
 
 // what opens from a button, and that button
@@ -38,6 +39,7 @@ export class UI {
     this.initBook();
     this.initNotes();
     this.initExtras();
+    this.initReading();
   }
 
   bind() {
@@ -224,6 +226,7 @@ export class UI {
   // tip stays in view at the foot of the page; a tap on it brings back the tray.
   setReading(on) {
     this.body.dataset.mode = on ? 'reading' : 'shelf';
+    if (this.readingChanged) this.readingChanged(); // (the slip above the shelf comes and goes with the book)
     if (!on) delete this.body.dataset.tool;
     this.closePopovers();
     $('tray').hidden = !on;
@@ -450,7 +453,7 @@ export class UI {
 }
 
 
-for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, CatalogueUI, NotesUI, ExtraUI]) {
+for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, CatalogueUI, NotesUI, ExtraUI, ReadingUI]) {
 
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;

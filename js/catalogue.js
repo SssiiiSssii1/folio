@@ -79,24 +79,53 @@ async function json(url, signal) {
   if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status });
   return r.json();
 }
-/** A file, piece by piece: → Blob. step(share of it that is here) */
-async function take(url, { step = () => {}, size = 0, signal, type = '' } = {}) {
-  const r = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+/**
+ * A file, piece by piece: → Blob (or null when a sink took the pieces as they came).
+ *   step(share, bytes, total)   how much of it is here
+ *   sink                        { at, write(chunk), reset() } — the pieces go there instead of into memory, and a
+ *                               transfer that stopped part way asks for the rest of it (Range) and goes on
+ * The Archive's own CORS route cannot do the second: it sends the whole file every time, whatever is asked of it.
+ */
+async function take(url, { step = () => {}, size = 0, signal, type = '', sink = null } = {}) {
+  const from = sink ? sink.at || 0 : 0;
+  let r = await fetch(url, { ...(from ? { headers: { Range: `bytes=${from}-` } } : {}), signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status });
-  const total = size || (r.headers.get('content-encoding') ? 0 : +r.headers.get('content-length')) || 0;
-  if (!r.body || !r.body.getReader) return new Blob([await r.arrayBuffer()], { type });
-  const from = r.body.getReader();
+  // (it began again from its start, though the rest was asked for: what was kept is no use now)
+  if (from && r.status !== 206) {
+    await sink.reset();
+  }
+  const kept = r.status === 206 ? from : 0;
+  const span = (() => {
+    const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || '');
+    if (m) return +m[1];
+    if (size) return size;
+    if (r.headers.get('content-encoding')) return 0;
+    const n = +r.headers.get('content-length');
+    return Number.isFinite(n) && n > 0 ? n + kept : 0;
+  })();
+  if (!r.body || !r.body.getReader) {
+    const all = new Uint8Array(await r.arrayBuffer());
+    if (sink) {
+      await sink.write(all);
+      return null;
+    }
+    return new Blob([all], { type });
+  }
+  const reader = r.body.getReader();
   const parts = [];
   let n = 0;
   for (;;) {
-    const { done, value } = await from.read();
+    const { done, value } = await reader.read();
     if (done) break;
-    parts.push(value);
+    if (sink) await sink.write(value);
+    else parts.push(value);
     n += value.length;
-    step(total ? Math.min(0.99, n / total) : 1 - 1 / (1 + n / 4e5));
+    step(span ? Math.min(0.99, (kept + n) / span) : 1 - 1 / (1 + n / 4e5), kept + n, span);
   }
-  return new Blob(parts, { type });
+  return sink ? null : new Blob(parts, { type });
 }
+/** The file itself, from the pieces in memory or from those a sink kept. */
+const fileOf = (o, blobs, name, type = '') => (o.wrap ? o.wrap(name, type) : new File(blobs, name, type ? { type } : undefined));
 const pause = (ms) => new Promise((x) => setTimeout(x, ms));
 /** The first of these files that is there: on GitHub, or (it is busy now and then) from its mirror. at: 'owner/repo@branch' */
 async function github(at, files, opts) {
@@ -106,7 +135,7 @@ async function github(at, files, opts) {
     for (const [u, wait] of [[`https://raw.githubusercontent.com/${repo}/${branch}/${f}`, 0], [`https://cdn.jsdelivr.net/gh/${repo}@${branch}/${f}`, 0], [`https://raw.githubusercontent.com/${repo}/${branch}/${f}`, 1500]]) {
       if (wait) await pause(wait);
       try {
-        return await take(u, opts);
+        return await take(u, { ...opts, sink: null }); // (each try begins at its own start)
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         last = e;
@@ -121,6 +150,43 @@ const path = (p) => p.split('/').map(enc).join('/');
 const nameFor = (row, ext) => `${(row.title || row.key).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) || 'book'}${ext}`;
 const filesOf = async (id, signal) => ((await json(`https://archive.org/metadata/${enc(id)}/files`, signal)).result || []).filter((f) => f.name && f.private !== 'true');
 const cors = (id, name) => `https://archive.org/cors/${enc(id)}/${path(name)}`;
+
+/**
+ * What an Archive item offers, the two ways of reading it: its own pages as a PDF, or the text the Archive has
+ * already read off them, as an EPUB. A scan's PDF can be a hundred megabytes and its CORS route is slow; the EPUB
+ * of the same book is often a tenth of that, and it is the one Folio can set in any type (a PDF's own printing
+ * cannot be changed). The smaller PDF wins when an item has several: the Archive's own text PDF over a scan of the
+ * same pages, and the black-and-white one over the colour one.
+ */
+export function archiveChoices(files = []) {
+  const pdfs = files.filter((f) => f.name && f.private !== 'true' && /\.pdf$/i.test(f.name) && !/_encrypted/i.test(f.name));
+  const of = (formats) => formats.map((x) => pdfs.find((f) => f.format === x)).find(Boolean);
+  const text = of(['Text PDF', 'Additional Text PDF']);
+  const image = of(['Image Container PDF', 'Grayscale PDF']) || [...pdfs].sort((a, b) => b.size - a.size)[0];
+  const bw = pdfs.find((f) => /_bw\.pdf$/i.test(f.name));
+  const pdf = text || (bw && image && +bw.size < +image.size ? bw : image || bw);
+  const epub = files.find((f) => f.name && f.private !== 'true' && /\.epub$/i.test(f.name) && +f.size > 1000 && +f.size < 60e6);
+  const out = {};
+  if (pdf) out.pdf = { name: pdf.name, size: +pdf.size || 0, format: pdf.format || 'PDF' };
+  if (epub) out.epub = { name: epub.name, size: +epub.size || 0 };
+  return out;
+}
+
+/** What an item has, asked for when a row is looked at (kept: the catalogue is looked through again and again). */
+const offered = new Map();
+export async function formatsOf(row, signal) {
+  if (row.lib !== 'archive') return null;
+  if (offered.has(row.key)) return offered.get(row.key);
+  try {
+    // (that endpoint answers { result: [files] }; the whole metadata answers { files: [files] })
+    const got = await json(`https://archive.org/metadata/${enc(row.key)}/files`, signal);
+    const out = archiveChoices(got.result || got.files || []);
+    if (out.pdf || out.epub) offered.set(row.key, out);
+    return out;
+  } catch {
+    return null;
+  }
+}
 
 const FETCH = {
   async gutenberg(row, o) {
@@ -143,23 +209,25 @@ const FETCH = {
     best ||= all.filter((f) => /\.txt$/i.test(f.name) && !/^7/.test(f.name)).sort((a, b) => b.size - a.size)[0];
     if (!best) throw Object.assign(new Error('404'), { status: 404 });
     const b = await take(cors(id, best.name), { ...o, size: +best.size });
-    return new File([b], nameFor(row, /\.epub$/.test(best.name) ? '.epub' : '.txt'));
+    return fileOf(o, b ? [b] : [], nameFor(row, /\.epub$/.test(best.name) ? '.epub' : '.txt'));
   },
   async archive(row, o) {
     const { files = [], metadata = {} } = await json(`https://archive.org/metadata/${enc(row.key)}`, o.signal);
-    // (which way it is read: the Archive says so, or its language does)
+    // (which way it is read: the Archive says it, or its language does)
     row.rtl = metadata['page-progression'] ? metadata['page-progression'] === 'rl' : /^(?:he|ar|fa|ur|yi)$/.test(row.lang);
-    const all = files.filter((f) => f.name && f.private !== 'true').filter((f) => /\.pdf$/i.test(f.name) && !/_encrypted|_bw\.pdf$/i.test(f.name));
-    const best = ['Text PDF', 'Additional Text PDF', 'Image Container PDF', 'Grayscale PDF'].map((x) => all.find((f) => f.format === x)).find(Boolean) || all.sort((a, b) => b.size - a.size)[0];
-    if (!best) throw Object.assign(new Error('404'), { status: 404 });
-    const b = await take(cors(row.key, best.name), { ...o, size: +best.size, type: 'application/pdf' });
-    return new File([b], nameFor(row, '.pdf'), { type: 'application/pdf' });
+    const choices = archiveChoices(files);
+    const want = choices[row.format] ? row.format : choices.epub ? 'epub' : 'pdf';
+    const pick = choices[want];
+    if (!pick) throw Object.assign(new Error('404'), { status: 404 });
+    row.format = want;
+    const b = await take(cors(row.key, pick.name), { ...o, size: pick.size, type: want === 'epub' ? 'application/epub+zip' : 'application/pdf' });
+    return fileOf(o, b ? [b] : [], nameFor(row, want === 'epub' ? '.epub' : '.pdf'), want === 'epub' ? 'application/epub+zip' : 'application/pdf');
   },
   /** Hindawi's own free PDFs (downloads.hindawi.org answers with access-control-allow-origin: *, so a page may fetch them). */
   async hindawi(row, o) {
     row.rtl = true;
     const b = await take(`https://downloads.hindawi.org/books/${enc(row.key)}.pdf`, { ...o, type: 'application/pdf' });
-    return new File([b], nameFor(row, '.pdf'), { type: 'application/pdf' });
+    return fileOf(o, b ? [b] : [], nameFor(row, '.pdf'), 'application/pdf');
   },
   async perseus(row, o) {
     const repo = { g: 'PerseusDL/canonical-greekLit', l: 'PerseusDL/canonical-latinLit', f: 'OpenGreekAndLatin/First1KGreek' }[row.key[0]];
@@ -167,7 +235,7 @@ const FETCH = {
   },
   async greeklibrary(row, o) {
     const b = await take(`https://gitlab.lisn.upsaclay.fr/api/v4/projects/1918/packages/generic/corpus/1/works/${path(row.key)}.json.gz`, o);
-    return new File([b], nameFor(row, '.json.gz'));
+    return fileOf(o, b ? [b] : [], nameFor(row, '.json.gz'));
   },
   async eulogikon(row, o) {
     return new File([await github('eulogikon/ancient-greek-texts@main', [`grc/${enc(row.key)}.grc.txt`], { ...o, type: 'text/plain' })], nameFor(row, '.txt'));

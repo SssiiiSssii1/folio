@@ -1,0 +1,217 @@
+// The reading itself: how long she reads, on which days, how far through each book, and what she set herself.
+//
+// Nothing here goes to a server. A day is her own day, counted in the clock of the device she is holding, and the
+// minutes are kept beside the books, the ink and the notes, so a phone with no connection shows the same streak and
+// the same figures as the laptop on the desk.
+//
+// A day counts when she has actually read on it: a minute of the book open in front of her. Time is counted only
+// while a book is open, the page is still being read (a book left open on a table for an hour counts for the first
+// few minutes of it and then stops), and the app is on the screen. What she reads is counted in seconds and written
+// down every twenty; the last of it is written when the app is put away.
+
+import * as store from './store.js';
+import { readTo } from './leaves.js';
+
+const GOAL_KEY = 'folio.goal'; // minutes a day she means to read
+const GOAL_DEFAULT = 20;
+const MINUTE = 60000;
+const DAY_MS = 864e5;
+const IDLE_MS = 4 * MINUTE; // a book open and untouched this long is not being read
+const SAVE_EVERY = 20000; // how often what has been read goes into the store
+const DAY_IS_READ = MINUTE; // a day counts as read from this much reading on it
+
+/** Her own day, as the store keeps it: 2026-12-29. */
+export function dayKey(t = Date.now()) {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The day `n` days before `t` (n = 0: today). */
+export const dayBefore = (n, t = Date.now()) => dayKey(t - n * DAY_MS);
+
+/** How far through a book she is: 0-100, from where she actually is. */
+export function progressOf(meta) {
+  if (!meta || !meta.pages) return { percent: 0, page: 0, pages: 0, done: false, begun: false };
+  const page = readTo(meta);
+  const pages = meta.pages;
+  const percent = Math.max(0, Math.min(100, Math.round((100 * page) / pages)));
+  return { percent, page, pages, done: pages > 0 && page >= pages - 1, begun: !!page && !!meta.openedAt };
+}
+
+// ------------------------------------------------------------------ the goal
+export function goal() {
+  try {
+    const n = parseInt(localStorage.getItem(GOAL_KEY), 10);
+    return Number.isFinite(n) && n >= 0 ? n : GOAL_DEFAULT;
+  } catch {
+    return GOAL_DEFAULT;
+  }
+}
+
+export function setGoal(minutes) {
+  const n = Math.max(0, Math.min(600, Math.round(minutes) || 0));
+  try {
+    localStorage.setItem(GOAL_KEY, String(n));
+  } catch {}
+  return n;
+}
+
+// ------------------------------------------------------------------ the figures
+const readOn = (rec) => !!rec && (rec.ms || 0) >= DAY_IS_READ;
+
+/** The last `n` days, oldest first: [{ date, ms, read, today }]. */
+export async function recentDays(n = 7, now = Date.now()) {
+  const from = dayBefore(n - 1, now);
+  let rows = [];
+  try {
+    rows = await store.daysSince(from);
+  } catch {
+    rows = [];
+  }
+  const byDate = new Map(rows.map((r) => [r.date, r]));
+  const today = dayKey(now);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const date = dayBefore(i, now);
+    const rec = byDate.get(date) || null;
+    out.push({ date, ms: (rec && rec.ms) || 0, read: readOn(rec), today: date === today, books: (rec && rec.books) || {} });
+  }
+  return out;
+}
+
+/** How many days running she has read, counting back from today (or from yesterday, if today is not read yet). */
+export async function streak(now = Date.now()) {
+  let rows = [];
+  try {
+    rows = await store.allDays();
+  } catch {
+    return { days: 0, best: 0, today: false };
+  }
+  const read = new Set(rows.filter(readOn).map((r) => r.date));
+  const today = dayKey(now);
+  let run = 0;
+  let at = read.has(today) ? 0 : 1; // (a day is not lost until it is over)
+  for (;;) {
+    const d = dayBefore(at, now);
+    if (!read.has(d)) break;
+    run++;
+    at++;
+  }
+  // the longest run there has been, so the same figures can say what her best is
+  const sorted = [...read].sort();
+  let best = 0;
+  let here = 0;
+  let was = null;
+  for (const d of sorted) {
+    const t = Date.parse(`${d}T12:00:00`);
+    here = was != null && Math.round((t - was) / DAY_MS) === 1 ? here + 1 : 1;
+    best = Math.max(best, here);
+    was = t;
+  }
+  return { days: run, best: Math.max(best, run), today: read.has(today) };
+}
+
+/** The last seven days in one line: days read, minutes, books finished. */
+export async function week(metas = [], now = Date.now()) {
+  const days = await recentDays(7, now);
+  const ms = days.reduce((n, d) => n + d.ms, 0);
+  const from = now - 7 * DAY_MS;
+  const finished = metas.filter((m) => m.finishedAt && m.finishedAt >= from);
+  return { days, read: days.filter((d) => d.read).length, ms, finished };
+}
+
+// ------------------------------------------------------------------ counting the reading
+/**
+ * The clock behind the figures. It watches the open book: time counts while a book is open and being read, stops
+ * when the app is put away or the page is left untouched, and is written down every twenty seconds.
+ */
+export class Clock {
+  constructor(app) {
+    this.app = app;
+    this.ms = 0; // read since the last write
+    this.had = 0; // what the day had already, in the store
+    this.dirty = false;
+    this.last = 0;
+    this.touched = 0;
+    this.day = dayKey();
+    this.books = {};
+    this.ready = this.load();
+    this.timer = setInterval(() => this.tick(), 1000);
+    const save = () => this.flush(true);
+    document.addEventListener('visibilitychange', () => (document.hidden ? save() : this.touch()));
+    window.addEventListener('pagehide', save);
+    window.addEventListener('beforeunload', save);
+    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, () => this.touch(), { passive: true });
+  }
+
+  async load() {
+    const rec = await store.getDay(dayKey()).catch(() => null);
+    this.had = (rec && rec.ms) || 0;
+    this.books = { ...((rec && rec.books) || {}) };
+  }
+
+  /** She is here, and reading: the clock may count again. */
+  touch() {
+    this.touched = Date.now();
+  }
+
+  /** Is a book open and being read, with the app on the screen? */
+  get live() {
+    const { reader } = this.app;
+    return !!(reader && reader.isOpen && reader.phase === 'reading' && reader.meta && !document.hidden);
+  }
+
+  tick() {
+    const now = Date.now();
+    const dt = this.last ? now - this.last : 0;
+    this.last = now;
+    // (the day turns while she reads: what was read before midnight stays with the day it was read on)
+    const day = dayKey(now);
+    if (day !== this.day) {
+      this.flush(true);
+      this.day = day;
+      this.had = 0;
+      this.books = {};
+    }
+    if (!this.live) return;
+    if (!this.touched) this.touch();
+    if (now - this.touched > IDLE_MS) return; // (left open, not being read)
+    if (dt > 0 && dt < 5000) {
+      this.ms += dt;
+      this.dirty = true;
+      const id = this.app.reader.meta.id;
+      this.books[id] = (this.books[id] || 0) + dt;
+    }
+    if (this.dirty && now - (this.savedAt || 0) > SAVE_EVERY) this.flush();
+  }
+
+  /** What has been read goes into the store (at once, when the app is being put away). */
+  flush(now = false) {
+    if (!this.dirty && !now) return Promise.resolve();
+    this.dirty = false;
+    this.savedAt = now ? 0 : Date.now();
+    const rec = { date: this.day, ms: (this.had || 0) + this.ms, books: this.books };
+    this.had = rec.ms;
+    this.ms = 0;
+    const wrote = store.putDay(rec).catch(() => {});
+    this.app.ui && this.app.ui.readingChanged && this.app.ui.readingChanged();
+    return wrote;
+  }
+
+  /** What has been read today, in all: what is in the store, and what has not been written yet. */
+  get todayMs() {
+    return (this.had || 0) + this.ms;
+  }
+}
+
+/** A length of time as a reader says it: 8 min, 1 h 12 min. */
+export function spoken(ms) {
+  const m = Math.round((ms || 0) / MINUTE);
+  if (m < 1) return ms > 20000 ? 'less than a minute' : 'no minutes yet';
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+/** The day of the week, in a letter: M T W … */
+export const weekday = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' });

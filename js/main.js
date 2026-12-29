@@ -30,6 +30,8 @@ import { fromType, reliefOf, resolvePaper, loadLibraryPaper, saveLibraryPaper, l
 import { clamp, lerp } from './anim.js';
 import { zip } from './zip.js';
 import { auto as autoSync } from './sync.js';
+import { Downloads } from './downloads.js';
+import { Clock } from './reading.js';
 
 const DEG = Math.PI / 180;
 
@@ -143,9 +145,11 @@ class App {
 
     this.initRenderer();
     this.initScene();
+    this.reading = new Clock(this); // (how long she reads: the slip above the shelf shows it)
     this.ui = new UI(this);
     this.shelf = new Shelf(this);
     this.reader = new Reader(this);
+    this.downloads = new Downloads(this); // (the catalogue's queue: it goes on with the panel shut)
     this.lighting = new Lighting(this);
     this.magnifier = new Loupe();
     this.shelf.onSelect = (e) => this.onSelect(e);
@@ -157,6 +161,11 @@ class App {
     this.bindInput();
     await this.loadLibrary();
     this.lighting.restore(); // the room light left on last time
+    this.downloads.resume();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.downloads.resume();
+    });
+    window.addEventListener('online', () => this.downloads.resume());
     this.emptyBin();
     this.ui.syncLight(this.lighting);
     store.persist();
@@ -524,6 +533,7 @@ class App {
     this.shelf.setLayout(L, selectId, { animate });
     this.titles.set(this.shelf.entries.map((e) => e.meta));
     this.ui.setSortLabel(this.arrangeLabel());
+    if (this.ui.readingChanged) this.ui.readingChanged();
   }
 
   arrangeLabel() {
@@ -938,6 +948,7 @@ class App {
 
   async onReaderClosed(entry) {
     if (this.magnifier.enabled) this.toggleMagnifier();
+    if (this.ui.readingChanged) this.ui.readingChanged(); // (where she got to, on the slip and on the cover)
     if (this.theme === 'color') this.setTheme(this.shelf.entries[this.shelf.selected]?.look);
     if (await this.lay(entry.meta)) await store.putBook(entry.meta).catch(() => {});
     if (this.pending && this.pending.remove) {
@@ -1419,9 +1430,9 @@ class App {
   }
 
   /** A text from the catalogue: fetched, and put on the shelf like any other. step(how far); → the book, or null. */
-  async fetchBook(row, { step, signal }) {
+  async fetchBook(row, { step = () => {}, signal, sink = null, wrap = null } = {}) {
     const { fetchRow, sourceOf } = await import('./catalogue.js');
-    const file = await fetchRow(row, { step: (p) => step(p * 0.8), signal });
+    const file = await fetchRow(row, { step: (p, n, total) => step(p * 0.8, n, total), signal, sink, wrap });
     const shelfId = this.shelf.mode === 'case' ? this.shelf.row.shelfId : null;
     let res = null;
     await this.queueImport(1, async () => {
@@ -1962,6 +1973,7 @@ class App {
 
     if (this.titles.update(dt, this.shelf.p)) busy = true;
     if (this.peek) this.placePeek();
+    if (this.ui.placeCoverMark) this.ui.placeCoverMark();
 
     const cam = this.camera;
     if (this.aim()) busy = true;

@@ -12,7 +12,7 @@ import { drop } from './pagestore.js';
 import { drop as dropText } from './textstore.js';
 
 const DB_NAME = 'folio-library';
-const DB_VERSION = 5;
+const DB_VERSION = 7;
 let dbp = null;
 
 function open() {
@@ -50,6 +50,17 @@ function open() {
       if (!db.objectStoreNames.contains('translations')) {
         const s = db.createObjectStore('translations', { keyPath: 'key' });
         s.createIndex('bookId', 'bookId', { unique: false });
+      }
+      // (6) what is coming down from the catalogue: a job for every book asked for, so that a list of them is there
+      // after a reload, and the bytes that have arrived so far, kept as they come so that a transfer that stops
+      // part way goes on from where it stopped rather than beginning again.
+      if (!db.objectStoreNames.contains('downloads')) db.createObjectStore('downloads', { keyPath: 'key' });
+      // (7) the reading itself, a day at a time: how long, and in which books. Kept here with everything else, so a
+      // phone with no connection shows the same streak, the same minutes, the same week.
+      if (!db.objectStoreNames.contains('reading')) db.createObjectStore('reading', { keyPath: 'date' });
+      if (!db.objectStoreNames.contains('parts')) {
+        const s = db.createObjectStore('parts', { keyPath: 'id' });
+        s.createIndex('key', 'key', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -413,3 +424,76 @@ export function dropWords(bookId = null) {
     };
   });
 }
+
+
+// ------------------------------------------------------------------ downloads: what is coming from the catalogue
+// { key: "<lib>:<key>", lib, row, name, type, state: 'queued' | 'fetching' | 'importing' | 'done' | 'failed',
+//   got, total, at (when it began), ended, error, format, bookId }
+// The bytes are in `parts`, one row a piece: { id: "<key>|<n>", key, n, blob }.
+
+export const listDownloads = () => tx(['downloads'], 'readonly', (t) => reqP(t.objectStore('downloads').getAll()));
+
+export function putDownload(rec) {
+  return tx(['downloads'], 'readwrite', (t) => {
+    t.objectStore('downloads').put(rec);
+    commit(t);
+  });
+}
+
+export function deleteDownload(key) {
+  return tx(['downloads', 'parts'], 'readwrite', (t) => {
+    t.objectStore('downloads').delete(key);
+    const st = t.objectStore('parts');
+    const req = st.index('key').getAllKeys(IDBKeyRange.only(key));
+    req.onsuccess = () => {
+      for (const k of req.result || []) st.delete(k);
+    };
+    commit(t);
+  });
+}
+
+/** A piece of a download, written as it arrives (so the next piece does not wait for it). */
+export function putPart(key, off, blob) {
+  return tx(['parts'], 'readwrite', (t) => {
+    t.objectStore('parts').put({ id: `${key}|${String(off).padStart(12, '0')}`, key, off, blob });
+  });
+}
+
+/** The pieces of a download, in order, and how many bytes they hold. */
+export async function partsOf(key) {
+  const rows = await tx(['parts'], 'readonly', (t) => reqP(t.objectStore('parts').index('key').getAll(IDBKeyRange.only(key))));
+  rows.sort((a, b) => a.off - b.off);
+  return { blobs: rows.map((r) => r.blob), bytes: rows.reduce((n, r) => n + (r.blob ? r.blob.size : 0), 0), count: rows.length };
+}
+
+/** The bytes of a download that are here already are thrown away (the other end began again from its start). */
+export function dropParts(key) {
+  return tx(['parts'], 'readwrite', (t) => {
+    const st = t.objectStore('parts');
+    const req = st.index('key').getAllKeys(IDBKeyRange.only(key));
+    req.onsuccess = () => {
+      for (const k of req.result || []) st.delete(k);
+    };
+    commit(t);
+  });
+}
+
+
+// ------------------------------------------------------------------ the reading itself, a day at a time
+// { date: '2026-12-29' (her own day, not UTC), ms, books: { id: ms } }
+
+export const getDay = (date) => tx(['reading'], 'readonly', (t) => reqP(t.objectStore('reading').get(date))).then((r) => r || null);
+
+export function putDay(rec) {
+  return tx(['reading'], 'readwrite', (t) => {
+    t.objectStore('reading').put(rec);
+    commit(t);
+  });
+}
+
+/** The days from `since` (a date like '2026-12-20') to now. */
+export function daysSince(since) {
+  return tx(['reading'], 'readonly', (t) => reqP(t.objectStore('reading').getAll(IDBKeyRange.lowerBound(since))));
+}
+
+export const allDays = () => tx(['reading'], 'readonly', (t) => reqP(t.objectStore('reading').getAll()));

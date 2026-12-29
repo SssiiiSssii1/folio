@@ -383,6 +383,36 @@ export class Shelf {
     this.syncMarkers(e);
   }
 
+  /**
+   * Where the face-out book's front cover is on the screen — { l, r, t, b } in pixels — so that what is printed on
+   * it (how far it has been read) can be drawn there, on the board itself and not on a panel over it.
+   */
+  coverBox(e = this.entries[this.selected]) {
+    if (!e || !e.model || !e.model.group.visible || !e.slot || !e.slot.visible || Math.abs(e.yaw) > 0.12) return null;
+    const app = this.app;
+    e.model.group.updateWorldMatrix(true, false);
+    const mw = e.model.group.matrixWorld;
+    const { d } = e;
+    const z = d.tp + d.bt + 0.03; // (the printed face of the front board)
+    const [x0, x1, y0, y1] = [d.jb, d.jb + d.Wc, -d.Hc / 2, d.Hc / 2];
+    let l = Infinity;
+    let r = -Infinity;
+    let t = Infinity;
+    let b = -Infinity;
+    const v = (this._coverBoxV ||= new THREE.Vector3());
+    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+      v.set(x, y, z).applyMatrix4(mw).project(app.camera);
+      const sx = (v.x * 0.5 + 0.5) * app.width;
+      const sy = (-v.y * 0.5 + 0.5) * app.height;
+      l = Math.min(l, sx);
+      r = Math.max(r, sx);
+      t = Math.min(t, sy);
+      b = Math.max(b, sy);
+    }
+    if (!(r > l && b > t)) return null;
+    return { l, r, t, b };
+  }
+
   /** The flags of the face-out book on screen: [{ flag, box }]. */
   flagBoxes(e = this.entries[this.selected]) {
     if (!e || !e.model || !e.marks || !e.marks.items.length || !e.slot.visible || Math.abs(e.yaw) > 0.15) return [];

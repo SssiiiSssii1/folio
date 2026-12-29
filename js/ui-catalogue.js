@@ -2,6 +2,7 @@
 // there already is opened.
 import { ICON } from './icons.js';
 import { clearing, $, esc, field, typing } from './ui-common.js';
+import { pickOf, setPick } from './downloads.js';
 
 let C = null; // (catalogue.js, fetched when it is first wanted)
 const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
@@ -14,7 +15,7 @@ export class CatalogueUI {
     this.pop('add-menu', false);
     C ||= await import('./catalogue.js');
     const c = (this.cat ||= { words: '', lib: null, lang: null, jobs: new Map() });
-    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="found"></div>', field('f-cat', 'Search free libraries', c.words));
+    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="dl" id="dl" hidden></div><div class="found"></div>', field('f-cat', 'Search free libraries', c.words));
     const input = $('f-cat');
     input.placeholder = 'ابحث: عنوان أو مؤلف';
     input.dir = 'auto'; // (what she types decides which way the field reads)
@@ -56,13 +57,26 @@ export class CatalogueUI {
         body.scrollTop = 0;
         return ask();
       }
+      const chip = e.target.closest('[data-format]');
+      if (chip) {
+        e.preventDefault();
+        this.takeRow(box.rows[+chip.dataset.row], chip, chip.dataset.format);
+        for (const c of chip.parentElement.querySelectorAll('[data-format]')) c.setAttribute('aria-pressed', String(c === chip));
+        return;
+      }
       const b = e.target.closest('[data-row]');
       if (b) this.takeRow(box.rows[+b.dataset.row], b);
     });
     body.onscroll = () => here() && box.more && body.scrollTop + body.clientHeight > body.scrollHeight - 500 && box.more();
+    // (what is coming, and what has come: the queue goes on with this panel shut)
+    if (this.dlOff) this.dlOff();
+    this.dlOff = this.app.downloads.subscribe(() => here() && this.syncDownloads());
+    this.syncDownloads();
     this.lookUp(box);
     if (!matchMedia('(pointer: coarse)').matches || !c.words) input.focus({ preventScroll: true });
     if (c.words) input.select();
+    clearInterval(this.fmtT);
+    this.fmtT = setInterval(() => this.panelMode === 'catalogue' && this.offerFormats(), 900);
   }
 
   /** What there is, for what stands in the field. */
@@ -199,47 +213,115 @@ export class CatalogueUI {
         : row.lib === 'hindawi'
           ? `<span class="pic"><img src="https://downloads.hindawi.org/covers/svg/270x360/${encodeURIComponent(row.key)}.svg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
           : '';
-    return `<li><button type="button" data-row="${i}" data-src="${esc(C.sourceOf(row))}">${pic}<span class="w"${arabic ? ' dir="rtl"' : ''}><b>${esc(row.title)}</b><small>${esc(about)}</small></span><span class="state">${this.catState(row)}</span></button></li>`;
+    return `<li><button type="button" data-row="${i}" data-src="${esc(C.sourceOf(row))}">${pic}<span class="w"${arabic ? ' dir="rtl"' : ''}><b>${esc(row.title)}</b><small>${esc(about)}</small></span><span class="state">${this.catState(row)}</span></button><span class="fmts" data-for="${i}"></span></li>`;
   }
 
   catState(row) {
     const src = C.sourceOf(row);
-    const job = this.cat.jobs.get(src);
-    if (job) return `<i class="ring" style="--p:${Math.round(job.p * 100)}" role="progressbar" aria-label="Fetching it"></i>`;
+    const job = this.app.downloads.get(src);
+    if (job && job.state !== 'done') {
+      if (job.state === 'failed') return `<span class="failed" role="img" aria-label="It did not come">!</span>`;
+      const p = job.total ? Math.min(99, Math.round((100 * job.got) / job.total)) : 4;
+      return `<i class="ring" style="--p:${p}" role="progressbar" aria-label="Coming down"></i>`;
+    }
     return this.app.metas.some((m) => m.source === src) ? `<span role="img" aria-label="On the shelf">${ICON.book}</span>` : `<span role="img" aria-label="Fetch it">${ICON.fetch}</span>`;
   }
 
-  /** A tap: fetch it, stop fetching it, or go to it. */
-  async takeRow(row, el) {
+  /**
+   * What a book can come as, in its own row: its pages as a PDF, or the text the Archive read off them as an EPUB.
+   * A scan's PDF can be a hundred megabytes; the EPUB of the same book is often a tenth of that, and it is the one
+   * Folio can set in any type. Both are shown with what they weigh, so the choice is made before the tap.
+   */
+  async offerFormats() {
+    const box = this.panelBody.querySelector('.found');
+    if (!box || !box.rows) return;
+    const todo = [...this.panelBody.querySelectorAll('.fmts[data-for]')].filter((el) => !el.dataset.done).slice(0, 8);
+    for (const el of todo) {
+      const row = box.rows[+el.dataset.for];
+      el.dataset.done = '1';
+      if (!row || row.lib !== 'archive') continue;
+      const offers = await C.formatsOf(row).catch(() => null);
+      if (!offers || this.panelMode !== 'catalogue' || !el.isConnected) continue;
+      const mb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n > 1e8 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+      const src = C.sourceOf(row);
+      const pick = pickOf(src) || (offers.epub ? 'epub' : 'pdf');
+      const chip = (k, name, said) =>
+        offers[k]
+          ? `<button type="button" data-format="${k}" data-row="${el.dataset.for}" aria-pressed="${k === pick}" title="${esc(name)}"><b>${k.toUpperCase()}</b>${said ? ` <span>${said}</span>` : ''}</button>`
+          : '';
+      el.innerHTML =
+        chip('epub', 'The text, set by Folio: small, and in any type you like', offers.epub ? mb(offers.epub.size) : '') +
+        chip('pdf', 'The pages as they were printed', offers.pdf ? mb(offers.pdf.size) : '') +
+        (offers.epub ? '<em>type</em>' : '');
+    }
+  }
+
+  /** A tap: fetch it, stop fetching it, or go to it. format: 'epub' | 'pdf' when she chose one. */
+  async takeRow(row, el, format = null) {
     const src = C.sourceOf(row);
-    const { jobs } = this.cat;
-    const mark = () => this.panel.querySelectorAll(`[data-src="${CSS.escape(src)}"] .state`).forEach((s) => (s.innerHTML = this.catState(row)));
     const has = this.app.metas.find((m) => m.source === src);
     if (has) {
       this.closePanel();
       return this.app.reader.isOpen ? this.app.openBookById(has.id) : this.app.selectBook(has.id);
     }
-    if (jobs.has(src)) return jobs.get(src).stop.abort();
-    const job = { p: 0.02, stop: new AbortController() };
-    jobs.set(src, job);
-    mark();
-    let drawn = 0;
-    const step = (p) => {
-      job.p = Math.max(job.p, p);
-      if (performance.now() - drawn < 90) return;
-      drawn = performance.now();
-      this.panel.querySelectorAll(`[data-src="${CSS.escape(src)}"] .ring`).forEach((r) => r.style.setProperty('--p', Math.round(job.p * 100)));
-    };
-    try {
-      await this.app.fetchBook(row, { step, signal: job.stop.signal });
-    } catch (e) {
-      if (e.name !== 'AbortError') {
-        console.warn('catalogue', src, e);
-        this.toast(e.status === 404 || e.status === 403 ? `Not to be had: ${row.title}` : navigator.onLine === false || !e.status ? 'No connection' : `${row.title}: ${e.status}`, 4200);
-      }
-    } finally {
-      jobs.delete(src);
-      mark();
+    const job = this.app.downloads.get(src);
+    if (job && (job.state === 'fetching' || job.state === 'queued' || job.state === 'importing')) return this.app.downloads.stop(src);
+    let pick = format || pickOf(src);
+    if (!pick && row.lib === 'archive') {
+      const offers = await C.formatsOf(row).catch(() => null);
+      pick = offers && offers.epub ? 'epub' : 'pdf'; // (the text the Archive has read off the pages: small, and Folio can set it in any type)
     }
+    if (format) setPick(src, format);
+    this.app.downloads.start({ ...row, format: pick }, { format: pick });
+    this.syncDownloads();
+  }
+
+  /** What is coming, and what has come: a line for each, in the panel's own voice. */
+  syncDownloads() {
+    const list = this.panelBody.querySelector('#dl');
+    if (!list) return;
+    const jobs = this.app.downloads.list();
+    list.hidden = !jobs.length;
+    const mb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n > 1e8 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+    const when = (s) => (s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
+    list.innerHTML = jobs
+      .map((j) => {
+        const share = j.total ? Math.min(1, j.got / j.total) : 0;
+        const left = j.speed && j.total && j.got ? Math.max(0, (j.total - j.got) / j.speed) : 0;
+        const said =
+          j.state === 'done'
+            ? 'on the shelf'
+            : j.state === 'failed'
+              ? j.error || 'it did not come'
+              : j.state === 'importing'
+                ? 'setting it'
+                : j.state === 'queued'
+                  ? 'next'
+                  : `${mb(j.got)}${j.total ? ` of ${mb(j.total)}` : ''}${left ? ` · ${when(left)} left` : ''}`;
+        return `<div class="dl-row" data-state="${j.state}"><span class="dl-t" dir="auto">${esc(j.title)}</span><span class="dl-s">${esc(said)}</span><i class="dl-b" style="--p:${(share * 100).toFixed(1)}%"></i><button type="button" class="dl-x" data-stop="${esc(j.key)}" aria-label="${j.state === 'done' ? 'Clear' : 'Stop'} ${esc(j.title)}">${ICON.close}</button></div>`;
+      })
+      .join('');
+    if (!list.dataset.on) {
+      list.dataset.on = '1';
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-stop]');
+        if (b) this.app.downloads.stop(b.dataset.stop);
+      });
+    }
+    // the mark in each row follows the queue
+    for (const b of this.panel.querySelectorAll('[data-src]')) {
+      const row = this.rowOf(b.dataset.src);
+      const state = b.querySelector('.state');
+      if (!row || !state) continue;
+      const said = this.catState(row);
+      if (state.innerHTML !== said) state.innerHTML = said;
+    }
+  }
+
+  /** The row a book in the list stands for (the list keeps them, so a state can be drawn again). */
+  rowOf(src) {
+    const box = this.panelBody.querySelector('.found');
+    const rows = (box && box.rows) || [];
+    return rows.find((r) => C.sourceOf(r) === src) || null;
   }
 }

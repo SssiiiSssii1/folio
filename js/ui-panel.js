@@ -68,6 +68,7 @@ export class PanelUI {
     const inside = this.app.tabbing;
     this.closePopovers();
     this.panelMode = mode;
+    this.panel.toggleAttribute('data-manuscript', mode === 'reading'); // (the reading page is a page of a manuscript)
     this.panel.dataset.side = mode === 'index' || mode === 'book' || mode === 'bin' ? 'left' : 'right';
     this.panel.setAttribute('aria-label', name || 'About this book');
     this.panel.toggleAttribute('data-bare', !name && !tools);

@@ -442,10 +442,19 @@ export function handStroke(note) {
 }
 
 /** Every margin note of a book, by page. */
-export function handStrokes(notes) {
+export function handStrokes(notes, aspect = 0.72) {
   const out = new Map();
-  for (const n of notes || []) {
-    if (!n || !n.hand || !String(n.text || '').trim()) continue;
+  const placed = [];
+  for (let n of notes || []) {
+    if (!n || !String(n.text || '').trim()) continue;
+    // A note written before the sheet kept the flag — or one an older build saved with its box never ticked — is still
+    // hers and still belongs on the page, so it is written there: down the right margin, where a note that never had a
+    // spot of its own can stand without covering the words. (A note saved with the box unticked since is `hand: false`
+    // and stays in the list alone.)
+    if (n.hand == null) {
+      n = { ...n, hand: true, handWhere: 'right', handU: 0.972, handV: n.handV == null ? handPlacement(placed, n, aspect) : n.handV };
+      placed.push(n);
+    } else if (!n.hand) continue;
     if (!out.has(n.page)) out.set(n.page, []);
     out.get(n.page).push(handStroke(n));
   }

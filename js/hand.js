@@ -686,6 +686,12 @@ function drawSelectionLink(ctx, s, box, W, H, em, r) {
       [bx0 - gap, 'x'],
       [by0 - gap, 'y'],
       [by1 + gap, 'y'],
+      // and the page's own edges last: a way round that is nearly always clear, so the line goes around the text rather
+      // than over it when the block leaves no room beside it
+      [0.985 * W, 'x'],
+      [0.015 * W, 'x'],
+      [0.015 * H, 'y'],
+      [0.985 * H, 'y'],
     ];
     for (const [at, axis] of corridors) {
       const c1 = axis === 'x' ? [at, sy] : [sx, at];

@@ -3662,8 +3662,8 @@ body[data-mode='reading'] #ledge {
 }
 .ms-tulip {
   flex: none;
-  width: 58px;
-  margin: 2px 4px 0 0;
+  width: 50px;
+  margin: 2px 2px 0 0;
 }
 .ms-tulip-svg {
   display: block;
@@ -3673,8 +3673,10 @@ body[data-mode='reading'] #ledge {
 .ms-streak {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   margin: 4px 0 2px;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .ms-streak b {
   font: 700 52px/0.9 'Amiri', 'Folio Serif', Georgia, serif;
@@ -3684,6 +3686,7 @@ body[data-mode='reading'] #ledge {
 }
 .ms-streak span {
   display: block;
+  white-space: nowrap;
   font: 400 17px/1.15 'Amiri', serif;
   color: var(--ink);
 }
@@ -4035,7 +4038,7 @@ body[data-mode='reading'] #ledge {
 .ms-cat-up {
   flex: none;
   margin-left: auto;
-  width: 64px;
+  width: 56px;
   opacity: 0.95;
 }
 .ms-cat-up svg {

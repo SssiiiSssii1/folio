@@ -4490,3 +4490,122 @@ body[data-mode='reading'] #ledge {
   margin-left: 0;
   width: 62px;
 }
+
+/* ---- the month, as a page of a ledger: a ruled grid of the days, then the days written out ---- */
+.rd .rd-month-in {
+  margin-top: 8px;
+}
+.rd-month-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rd-month-when {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font: 600 15px/1.2 'Folio Serif', Georgia, serif;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.rd-month-head .rd-step[disabled] {
+  opacity: 0.28;
+  cursor: default;
+}
+.rd .rd-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0;
+  margin-top: 10px;
+  border-top: 1px solid rgba(36, 31, 28, 0.26);
+  border-left: 1px solid rgba(36, 31, 28, 0.26);
+}
+.rd .rd-letter {
+  padding: 5px 0 4px;
+  border-right: 1px solid rgba(36, 31, 28, 0.14);
+  border-bottom: 1px solid rgba(36, 31, 28, 0.14);
+  text-align: center;
+  font: italic 400 11px/1 'Folio Serif', Georgia, serif;
+  letter-spacing: 0.08em;
+  color: rgba(36, 31, 28, 0.5);
+}
+.rd .rd-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1px;
+  min-height: 40px;
+  padding: 5px 0 4px;
+  border: 0;
+  border-right: 1px solid rgba(36, 31, 28, 0.14);
+  border-bottom: 1px solid rgba(36, 31, 28, 0.14);
+  background: none;
+  font: 400 14px/1 'Folio Serif', Georgia, serif;
+  color: rgba(36, 31, 28, 0.55);
+  cursor: pointer;
+}
+.rd .rd-cell.blank {
+  cursor: default;
+}
+.rd .rd-cell-n {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.rd .rd-cell-m {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 9px;
+  font: italic 400 9.5px/1 'Folio Serif', Georgia, serif;
+  color: rgba(36, 31, 28, 0.6);
+}
+.rd .rd-cell-m i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #8a2b2b;
+}
+.rd .rd-cell.read {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rd .rd-cell.read .rd-cell-m {
+  font-weight: 400;
+}
+.rd .rd-cell.today {
+  background: rgba(168, 130, 60, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(168, 130, 60, 0.55);
+}
+.rd .rd-month-sum {
+  margin: 12px 0 6px;
+}
+.rd .rd-month-days {
+  margin-top: 2px;
+}
+.rd .rd-month-day {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  padding: 6px 0;
+  border-top: 1px dotted rgba(36, 31, 28, 0.22);
+  font: 400 14.5px/1.35 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+}
+.rd .rd-month-n {
+  flex: none;
+  width: 20px;
+  text-align: right;
+  font: 600 14px/1.35 'Folio Serif', Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: rgba(36, 31, 28, 0.55);
+}
+.rd .rd-month-what b {
+  font-weight: 400;
+}
+.rd .rd-month-what i {
+  margin-left: 5px;
+  font-style: italic;
+  white-space: nowrap;
+  color: rgba(36, 31, 28, 0.6);
+}

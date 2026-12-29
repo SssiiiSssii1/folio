@@ -350,7 +350,7 @@ export class PanelUI {
          <section><h3>Between your devices</h3><div id="sy-sync"></div></section>
          <section><div class="line"><span>Storage</span><span class="quiet" id="st-storage"></span></div>
          <div class="line"><span>Voice notes</span><span class="quiet" id="st-voice">none</span></div><div class="meter"><i id="st-bar"></i></div><div class="line" style="margin-top:6px"><span>Backup</span><span style="display:flex"><button type="button" class="ib" id="st-save" aria-label="Save everything in one file" title="Save everything in one file"${app.metas.length ? '' : ' disabled'}>${ICON.keep}</button><button type="button" class="ib" id="st-back" aria-label="Bring a backup back" title="Bring a backup back">${ICON.restore}</button></span></div><p class="quiet" id="st-when"></p><p class="quiet" id="st-keep" hidden>Add Folio to the Home Screen to keep your books safe.</p></section>
-         <section><h3>About</h3><p class="quiet">Folio: your own shelf of PDF, EPUB and plain text, read and marked up on this device. Nothing is uploaded, nothing is tracked, and no account is needed.</p><p class="quiet">Free books - thousands of them in Arabic - are in the Catalogue, which you open from the + on the shelf.</p><p class="quiet">Something wrong, or something missing? <a href="https://github.com/sun685/folio/issues" target="_blank" rel="noopener">Report it here</a>, or look at the <a href="https://github.com/sun685/folio" target="_blank" rel="noopener">source</a>.</p><p class="quiet">Folio is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU General Public License v3</a>. Copyright (C) 2026 proclus381.</p></section>
+         <section><h3>About</h3><p class="quiet" id="st-build">Build —</p><p class="quiet">Folio: your own shelf of PDF, EPUB and plain text, read and marked up on this device. Nothing is uploaded, nothing is tracked, and no account is needed.</p><p class="quiet">Free books - thousands of them in Arabic - are in the Catalogue, which you open from the + on the shelf.</p><p class="quiet">Something wrong, or something missing? <a href="https://github.com/sun685/folio/issues" target="_blank" rel="noopener">Report it here</a>, or look at the <a href="https://github.com/sun685/folio" target="_blank" rel="noopener">source</a>.</p><p class="quiet">Folio is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU General Public License v3</a>. Copyright (C) 2026 proclus381.</p></section>
 
        </div>
        <div data-pane="help">${HOW}</div>`,
@@ -363,6 +363,19 @@ export class PanelUI {
       app.setLivingWear(!app.livingWear);
       wear.setAttribute('aria-checked', String(app.livingWear));
     });
+    // the build this copy is actually running from: the service worker's own cache, named for its version
+    const build = body.querySelector('#st-build');
+    if (build)
+      (async () => {
+        try {
+          const keys = await caches.keys();
+          const mine = keys.filter((k) => k.startsWith('folio-') && !k.startsWith('folio-bigdict-'));
+          const v = (mine[0] || '').replace(/^folio-/, '');
+          build.textContent = v ? `Build ${v}` : 'Build: not yet taken from this device';
+        } catch {
+          build.textContent = 'Build: not readable on this device';
+        }
+      })();
     const sound = body.querySelector('#st-sound');
     sound.addEventListener('click', () => {
       const on = !turnSound();

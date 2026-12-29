@@ -895,6 +895,25 @@ input[type='range']::-moz-range-thumb {
 /* ------------------------------------------------------------------ the tool in hand */
 #ink-pop {
   width: 332px;
+  padding: 12px 12px 10px;
+  border-radius: 6px;
+  color: #2b2118;
+  background: linear-gradient(#fbf5e6, #f3e9d2);
+  border: 1px solid rgba(90, 68, 36, 0.24);
+  box-shadow:
+    0 12px 28px rgba(40, 28, 10, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  font-family: var(--serif);
+}
+#ink-pop #ip-preview {
+  background: #f2e7d0;
+  box-shadow: inset 0 0 0 1px rgba(90, 68, 36, 0.16);
+}
+#ink-pop .keep .pig i {
+  background: #fbf5e6;
+}
+#ink-pop .keep .pig.add {
+  color: #7a5c22;
 }
 #ip-preview {
   display: block;
@@ -3526,17 +3545,42 @@ body[data-mode='reading'] #ledge {
 /* the frame: lapis outside, gold within, and a rule of gold between them */
 .ms-frame {
   position: relative;
-  padding: 14px 14px 16px;
-  border: 2.5px solid var(--lapis);
-  outline: 1px solid var(--gold);
-  outline-offset: 3px;
-  border-radius: 2px;
+  /* the band is the frame's own ground: lapis with a repeating gold unit, the way a tazhib border is built.
+     13px of band, then 18px of parchment margin inside it before anything is set. */
+  padding: 31px 30px 29px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Crect width='18' height='18' fill='%231f3a68'/%3E%3Cpath d='M9 2.4 11.2 6.8 15.6 9 11.2 11.2 9 15.6 6.8 11.2 2.4 9 6.8 6.8Z' fill='%23c9a75c'/%3E%3Ccircle cx='9' cy='9' r='1.5' fill='%231f3a68'/%3E%3Cpath d='M0 0.7H18M0 17.3H18' stroke='%23a8823c' stroke-width='1'/%3E%3C/svg%3E") repeat, var(--lapis);
+  background-size: 18px 18px;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(60, 44, 20, 0.28);
 }
-.ms-arch {
+/* the page inside the band, with a gold rule, a parchment gap and a vermilion hairline inside it */
+.ms-frame::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  z-index: 0;
+  border-radius: 2px;
+  background: var(--parch);
+  box-shadow:
+    inset 0 0 0 2px var(--gold),
+    inset 0 0 0 5px var(--parch),
+    inset 0 0 0 6px color-mix(in srgb, var(--vermilion) 58%, transparent);
+}
+.ms-frame > * {
   position: relative;
-  width: min(224px, 82%);
-  margin: 6px auto 2px;
-  aspect-ratio: 200 / 114;
+  z-index: 1;
+}
+
+
+.ms-title {
+  text-align: center;
+  margin: 6px 0 14px;
+}
+.ms-title h1 {
+  margin: 0;
+  font: 400 26px/1.15 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--vermilion);
+  letter-spacing: 0.01em;
 }
 .ms-arch-svg {
   position: absolute;
@@ -3550,12 +3594,13 @@ body[data-mode='reading'] #ledge {
   position: absolute;
   left: 0;
   right: 0;
-  top: 56%;
+  top: 58%;
   margin: 0;
   text-align: center;
-  font: 400 22px/1.1 'Amiri', 'Folio Serif', Georgia, serif;
-  color: var(--vermilion);
+  font: 400 23px/1.1 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--lapis);
   letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 rgba(255, 248, 226, 0.55);
 }
 .ms-k {
   margin: 0 0 2px;
@@ -3563,6 +3608,40 @@ body[data-mode='reading'] #ledge {
   font-variant: small-caps;
   letter-spacing: 0.09em;
   color: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+.ms-run {
+  position: relative;
+  /* a band of repeating tulips in roundels around the streak, the same construction as the page's frame */
+  padding: 26px 22px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Crect width='26' height='26' fill='%23efdfbc'/%3E%3Ccircle cx='13' cy='13' r='10' fill='none' stroke='%23a8823c' stroke-width='.7'/%3E%3Cpath d='M13 6.4c2.4 2 3.4 4.2 2.4 6.2-1 2-3.8 2-4.8 0-1-2 0-4.2 2.4-6.2z' fill='%236b4a7a'/%3E%3Cpath d='M13 12.6c-1.6 1.6-2.6 3-2.6 4.4 0 1 .8 1.6 1.6 1.6' fill='none' stroke='%236d8a52' stroke-width='1'/%3E%3C/svg%3E") repeat;
+  background-size: 15px 15px;
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(90, 68, 36, 0.18);
+}
+.ms-run::after {
+  content: '';
+  position: absolute;
+  inset: 15px;
+  z-index: 0;
+  border-radius: 2px;
+  background: var(--parch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.ms-run-in {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ms-tulip {
+  flex: none;
+  width: 84px;
+}
+.ms-tulip-svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .ms-streak {
   display: flex;
@@ -3627,11 +3706,22 @@ body[data-mode='reading'] #ledge {
 .ms-aim,
 .ms-book,
 .ms-goodreads {
-  padding: 9px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+  padding: 9px 0 0;
+  border-bottom: 0;
+}
+/* a palmette on a hairline between the parts: the rule structure that holds the eye down the page */
+.ms-week::after,
+.ms-today::after,
+.ms-aim::after,
+.ms-book::after {
+  content: '';
+  display: block;
+  height: 10px;
+  margin: 9px 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='10'%3E%3Cpath d='M17 1c2.6 2 4.4 3.2 7 3.6-2.6.4-4.4 1.6-7 3.6-2.6-2-4.4-3.2-7-3.6 2.6-.4 4.4-1.6 7-3.6z' fill='%23a8823c'/%3E%3Cpath d='M0 4.6h9M25 4.6h9' stroke='%23a8823c' stroke-width='.8' opacity='.55'/%3E%3C/svg%3E") center / 34px 10px no-repeat, linear-gradient(var(--gold), var(--gold)) center / 100% 1px no-repeat;
+  opacity: 0.75;
 }
 .ms-goodreads {
-  border-bottom: 0;
   padding-bottom: 2px;
 }
 /* the week, as candles on a shelf */
@@ -3795,4 +3885,92 @@ body[data-mode='reading'] #ledge {
 }
 .ms-brought {
   color: var(--vermilion);
+}
+
+/* ---------------------------------------------------------------- the colour chart in the ink popover
+   Every hue across and six tones down, as small squares laid out like a paintbox; the colours she keeps sit on their
+   own row beneath, and the opacity slider says its percentage in numbers. */
+.range {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 3px;
+  padding: 2px 0 7px;
+}
+.range .pig,
+.keep .pig {
+  background: var(--pig);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(60, 44, 20, 0.22);
+}
+.range .pig {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+}
+.pig[aria-pressed='true'] {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+.keep {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 1px 0 7px;
+}
+.keep .k {
+  margin-right: 3px;
+  font: italic 400 11.5px/1 var(--serif);
+  color: var(--text2);
+}
+.keep .pig {
+  position: relative;
+  width: 26px;
+  height: 26px;
+}
+.keep .pig i {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text2);
+  font: 400 10px/1 var(--serif);
+  box-shadow: 0 0 0 1px var(--fill2);
+}
+.keep .pig.add {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 1px dashed color-mix(in srgb, var(--fg) 35%, transparent);
+  box-shadow: none;
+  color: var(--text2);
+}
+.pc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pc-row .sl {
+  flex: 1;
+  min-width: 0;
+}
+.pc-out {
+  min-width: 44px;
+  text-align: right;
+  font: 400 12px/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--text2);
+}
+/* a finished book wears a small tulip, after its name in the list */
+.tulip-mark {
+  display: inline-block;
+  width: 11px;
+  height: 16px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  opacity: 0.9;
 }

@@ -3655,11 +3655,15 @@ body[data-mode='reading'] #ledge {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 2px;
+  /* tall enough for the whole flower at its longest: nothing of it may cross the band */
+  min-height: 108px;
 }
 .ms-tulip {
   flex: none;
-  width: 84px;
+  width: 58px;
+  margin: 2px 4px 0 0;
 }
 .ms-tulip-svg {
   display: block;
@@ -3996,4 +4000,10 @@ body[data-mode='reading'] #ledge {
   margin-left: 6px;
   vertical-align: -2px;
   opacity: 0.9;
+}
+
+/* The streak block carries the roundel band, so its own padding has to win over the shared rule above that gives
+   every part of the page the same 9px top. 30px of padding and a 15px panel inset make a 15px band. */
+.ms-run {
+  padding: 30px 22px;
 }

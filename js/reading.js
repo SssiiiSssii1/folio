@@ -16,7 +16,7 @@ const GOAL_KEY = 'folio.goal'; // minutes a day she means to read
 const GOAL_DEFAULT = 20;
 const MINUTE = 60000;
 const DAY_MS = 864e5;
-const IDLE_MS = 4 * MINUTE; // a book open and untouched this long is not being read
+const IDLE_MS = 60 * 1000; // a book open and untouched for a minute is not being read: a page takes less than that
 const SAVE_EVERY = 20000; // how often what has been read goes into the store
 const DAY_IS_READ = MINUTE; // a day counts as read from this much reading on it
 
@@ -141,7 +141,8 @@ export class Clock {
     document.addEventListener('visibilitychange', () => (document.hidden ? save() : this.touch()));
     window.addEventListener('pagehide', save);
     window.addEventListener('beforeunload', save);
-    for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, () => this.touch(), { passive: true });
+    // (no window-wide listening: a tap on the shelf, in the catalogue or on a panel is not reading. The reader calls
+    // touch() for the things that are: opening a book, turning a leaf, a touch on the page, a mark.)
   }
 
   async load() {
@@ -155,10 +156,12 @@ export class Clock {
     this.touched = Date.now();
   }
 
-  /** Is a book open and being read, with the app on the screen? */
+  /** Is a book open and being read, with the app on the screen and nothing laid over the book? */
   get live() {
     const { reader } = this.app;
-    return !!(reader && reader.isOpen && reader.phase === 'reading' && reader.meta && !document.hidden);
+    if (!reader || !reader.isOpen || reader.phase !== 'reading' || !reader.meta || document.hidden) return false;
+    if (this.app.ui && this.app.ui.panelMode) return false; // (the catalogue, a note, the index: not the book)
+    return true;
   }
 
   tick() {
@@ -174,8 +177,7 @@ export class Clock {
       this.books = {};
     }
     if (!this.live) return;
-    if (!this.touched) this.touch();
-    if (now - this.touched > IDLE_MS) return; // (left open, not being read)
+    if (!this.touched || now - this.touched > IDLE_MS) return; // (nothing turned, touched or marked: not reading)
     if (dt > 0 && dt < 5000) {
       this.ms += dt;
       this.dirty = true;

@@ -588,7 +588,9 @@ export class NotesUI {
       madeAt: draft.madeAt,
       voiceId: draft.voiceId,
       voiceIds: draft.voiceIds,
-      hand: !!draft.hand,
+      // (a note on a page is written on it: the sheet opens with the writing already chosen, so what she types is on the
+      // page as well as in the list; unticking the box keeps it in the list alone)
+      hand: draft.hand == null ? true : !!draft.hand,
       handSize: draft.handSize || 's',
       handC: draft.handC,
       handWhere: draft.handWhere || 'tap',
@@ -739,6 +741,9 @@ export class NotesUI {
       note.handSize = this.handSize || note.handSize || 'm';
       note.handC = (this.handC || note.handC || inkSettings.penColor().rgb).slice();
       note.handWhere = this.handWhere || note.handWhere || 'right';
+      // (a sheet opened without a tap on the page — "Note on this page" — has no spot of its own: the writing stands in the
+      // right margin, clear of the words, rather than across the middle of them)
+      if (note.handWhere === 'tap' && note.handU == null) note.handWhere = 'right';
       if (this.handArrow && this.handArrow.box) note.handArrow = { box: { ...this.handArrow.box }, quote: this.handArrow.quote || '' };
       else delete note.handArrow;
       if (note.handWhere === 'tap') {
@@ -781,7 +786,8 @@ export class NotesUI {
         note.handV = hand.handPlacement(others, note, aspect);
       }
     } else {
-      delete note.hand;
+      // (kept as she chose it: a note whose box is unticked stays out of the page's writing, in the list alone)
+      note.hand = false;
       delete note.handSize;
       delete note.handC;
       delete note.handV;
@@ -868,7 +874,7 @@ export class NotesUI {
       } catch {}
     }
     if (!r.isOpen || !r.ink) return;
-    r.ink.setHand(hand.handStrokes(list));
+    r.ink.setHand(hand.handStrokes(list, (r.meta && r.meta.aspect) || 0.72));
     // the page's words may not have been read yet when the book opens: lay the notes again once they are, so an arrow is
     // routed round the text rather than drawn straight through it
     const wants = list.some((n) => n && (n.handSel || n.handArrow) && !n.handLines);

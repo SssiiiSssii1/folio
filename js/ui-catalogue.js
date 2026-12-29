@@ -244,15 +244,25 @@ export class CatalogueUI {
       if (!offers || this.panelMode !== 'catalogue' || !el.isConnected) continue;
       const mb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n > 1e8 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
       const src = C.sourceOf(row);
-      const pick = pickOf(src) || (offers.epub ? 'epub' : 'pdf');
-      const chip = (k, name, said) =>
-        offers[k]
-          ? `<button type="button" data-format="${k}" data-row="${el.dataset.for}" aria-pressed="${k === pick}" title="${esc(name)}"><b>${k.toUpperCase()}</b>${said ? ` <span>${said}</span>` : ''}</button>`
-          : '';
+      // (what each one is, in a few words: the pages as they were scanned, or the text rebuilt from them. Arabic
+      // scans are usually the better read: the Archive's Arabic OCR mangles the text layer and loses the vowel marks)
+      const AR = row.lib === 'hindawi' || row.lang === 'ar';
+      const said = {
+        pdf: 'the scanned pages',
+        epub: 'text rebuilt from the scan',
+      };
+      const both = ['pdf', 'epub'].filter((k) => offers[k]);
+      const keep = pickOf(src);
+      // (a remembered choice only says which one she reaches for first: it never answers the question for her)
+      const order = keep && both.includes(keep) ? [keep, ...both.filter((k) => k !== keep)] : both.length > 1 && AR ? ['pdf', 'epub'] : both;
       el.innerHTML =
-        chip('epub', 'The text, set by Folio: small, and in any type you like', offers.epub ? mb(offers.epub.size) : '') +
-        chip('pdf', 'The pages as they were printed', offers.pdf ? mb(offers.pdf.size) : '') +
-        (offers.epub ? '<em>type</em>' : '');
+        order
+          .map((k) =>
+            offers[k]
+              ? `<button type="button" data-format="${k}" data-row="${el.dataset.for}" title="${esc(said[k])}"><b>${k.toUpperCase()}</b><span>${esc(said[k])} · ${mb(offers[k].size)}</span></button>`
+              : '',
+          )
+          .join('') + (el.dataset.ask ? '<em>Which one?</em>' : '');
     }
   }
 
@@ -266,14 +276,31 @@ export class CatalogueUI {
     }
     const job = this.app.downloads.get(src);
     if (job && (job.state === 'fetching' || job.state === 'queued' || job.state === 'importing')) return this.app.downloads.stop(src);
-    let pick = format || pickOf(src);
+    let pick = format;
     if (!pick && row.lib === 'archive') {
       const offers = await C.formatsOf(row).catch(() => null);
-      pick = offers && offers.epub ? 'epub' : 'pdf'; // (the text the Archive has read off the pages: small, and Folio can set it in any type)
+      const both = offers ? ['pdf', 'epub'].filter((k) => offers[k]) : [];
+      // (two ways to read it: she says which, every time. One way: it comes as it is.)
+      if (both.length > 1) return this.askFormat(el);
+      if (both.length === 1) pick = both[0];
     }
     if (format) setPick(src, format);
     this.app.downloads.start({ ...row, format: pick }, { format: pick });
     this.syncDownloads();
+  }
+
+  /** Two ways to read the same book: open the two and let her choose before anything is fetched. */
+  askFormat(el) {
+    const holder = el.parentElement && el.parentElement.querySelector('.fmts');
+    if (!holder) return;
+    holder.dataset.ask = '1';
+    const go = () => {
+      const first = holder.querySelector('[data-format]');
+      if (first) first.focus({ preventScroll: true });
+      holder.scrollIntoView({ block: 'nearest' });
+    };
+    if (holder.querySelector('[data-format]')) go();
+    else this.offerFormats().then(go, () => {});
   }
 
   /** What is coming, and what has come: a line for each, in the panel's own voice. */

@@ -8,6 +8,7 @@ import { BlockShape, NARC, NLAY, layer, layerOf } from './block.js';
 import { NN } from './airleaf.js';
 import { Jump, jumpTime } from './jump.js';
 import { Leaf } from './leaf.js';
+import { playTurn } from './sound.js';
 
 const TURN = 0.82; // s: a page turned by a tap
 const MOST = 4; // leaves in the air at once from quick taps or swipes
@@ -244,7 +245,10 @@ export class Turning {
     }
     f.goal = 1 - f.goal;
     if (f.tip) f.tip.over = 0;
-    if (this.flightCompletes(f)) this.turning(f);
+    if (this.flightCompletes(f)) {
+      this.turning(f);
+      playTurn(); // (let go, and it goes over: the sound goes with it)
+    }
     else if (this.zoomed && !this.alone) this.turning({ dir: -f.dir });
     else this.returning(f);
     this.app.ui.restChrome();
@@ -272,6 +276,7 @@ export class Turning {
     // a light leaf floats down a little longer, a heavy one falls sooner
     this.flights.push(this.flight(k, dir, 'auto', { age, dur: TURN * clamp(1 + 0.12 * (this.phys.airy - 1), 0.88, 1.2), curl: uncurled(-0.3, 0.6) }));
     this.turning(this.flights[this.flights.length - 1]);
+    playTurn(); // (the paper moves and the sound moves with it, if she keeps the sound on)
     this.app.ui.restChrome(); // reading on: the bars step aside
     this.app.lighting.gust(dir, 0.8);
     this.prefetchSpread(dir > 0 ? k + 1 : k, 1);

@@ -4031,3 +4031,16 @@ body[data-mode='reading'] #ledge {
   font: 400 13px/1.3 'Amiri', serif;
   color: color-mix(in srgb, var(--ink) 72%, transparent);
 }
+/* the pleased cat stands at the other end of the streak, the same pixels as the one that asks */
+.ms-cat-up {
+  flex: none;
+  margin-left: auto;
+  width: 64px;
+  opacity: 0.95;
+}
+.ms-cat-up svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}

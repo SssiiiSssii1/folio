@@ -17,53 +17,39 @@ import * as store from './store.js';
 
 /** What the cat says when the run has broken. One place, so the words are easy to change. */
 export const CAT_SAYS = {
-  big: 'The cat has questions.',
+  big: 'The tulip has wilted.',
   small: 'why did you stop reading, my darling?',
 };
 
 /** The cat itself, in pixels, in colour: a grey tabby with big dark eyes and a question beside it. */
-const CAT = [
-  '..d..............d..',
-  '..dd............dd..',
-  '..ddd..........ddd..',
-  '..ddddd......ddddd..',
-  '..dddddddddddddddd..',
-  '..ddmmmmmmmmmmmmdd..',
-  '..dmmllllllllllmmd..',
-  '..dmllllllllllllmd..',
-  '..dmllllllllllllmd..',
-  '..dmlkkkllllkkklmd..',
-  '..dmlkwkllllkwklmd..',
-  '..dmlkkkllllkkklmd..',
-  '..dmllllllllllllmd..',
-  '..dmllllkppkllllmd..',
-  '..dmllllllllllllmd..',
-  '..dmlkllklllkllklmd.',
-  '..dmlllllllllllllmd.',
-  '...ddmmmmmmmmmmmdd..',
-];
-
-/* The other half of the pair: the same cat, one paw up. Head rows are shared so
-   the two faces are the same face; only the paw is new. */
-const CAT_UP = [
-  '..d..............d',
-  '..dd............dd..dd',
-  '..ddd..........ddd.dlld',
-  '..ddddd......ddddd.dlld',
-  '..dddddddddddddddd.dlld',
-  '..ddmmmmmmmmmmmmdd.dllddddd',
-  '..dmmllllllllllmmd.dllllmmd',
-  '..dmllllllllllllmd.dlplpmmd',
-  '..dmllllllllllllmd.dllppmmd',
-  '..dmlkkkllllkkklmd.dllllmmd',
-  '..dmlkwkllllkwklmd.dllllmmd',
-  '..dmlkkkllllkkklmd.dddddddd',
-  '..dmllllllllllllmd...dld',
-  '..dmllllkppkllllmd...dld',
-  '..dmllllllllllllmd...dld',
-  '..dmlkllklllkllklmd..dld',
-  '..dmlllllllllllllmd..dld',
-  '...ddmmmmmmmmmmmdd.dddddd',
+const TULIP = [
+  '.....dd',
+  '....dppd',
+  '....dpld',
+  '....dpld',
+  '.dd.dpld.dd',
+  'dppddplddppd',
+  'dppddplddppd',
+  'dplddplddlpd',
+  'dplddplddlpd',
+  'dplddplddlpd',
+  'dplppplpplpd',
+  'dplppplpplpd',
+  'dplppplpplpd',
+  'dppppppppppd',
+  '.dddoggoddd',
+  '....oggo',
+  'oo..oggo',
+  'ggo.oggo',
+  'ogo.oggo..oo',
+  'oggooggo.oggo',
+  '.oggoggo.ogo',
+  '..oggggooggo',
+  '...ogggoggo',
+  '....oggggo',
+  '....ogggo',
+  '....oggo',
+  '.....oo',
   '',
 ];
 
@@ -75,25 +61,32 @@ const CAT_UP = [
 
 
 
+/* The mark beside the streak: one pixel drawing, upright while the streak runs and
+   hanging its head when it breaks. Swap MARK for 'orange' to change the fruit. */
+export const MARK = 'tulip';
 
-
-
-
-
-
-function cat(pawed = false) {
-  const colours = { d: '#6d6a67', m: '#8f8b87', l: '#b8b3ad', k: '#241f1c', w: '#fdfbf4', p: '#b5777d' };
+function mark(droop = false) {
+  const colours = { d: '#3f2b48', l: '#a37db4', p: '#6b4a7a', g: '#6d8a52', o: '#44582f' };
   const cells = [];
-  const map = pawed ? CAT_UP : CAT;
-  map.forEach((row, y) => {
+  // upright, the flower stands on its stem; drooping, the stem bends and the head hangs
+  // from the bend, turned over, which is what a tulip does when it has given up.
+  const bend = (y) => (droop ? Math.round(Math.max(0, 20 - y) * 0.6) : 0);
+  TULIP.forEach((row, y) => {
     [...row].forEach((c, x) => {
       if (c === '.') return;
-      cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colours[c]}"/>`);
+      let px = x;
+      let py = y;
+      if (droop && y < 14) {
+        px = 17 - x; // the head, turned over
+        py = 25 - y;
+      } else {
+        px = x + bend(y);
+      }
+      cells.push(`<rect x="${px}" y="${py}" width="1" height="1" fill="${colours[c]}"/>`);
     });
   });
-  return `<svg class="ms-cat${pawed ? ' up' : ''}" viewBox="0 0 ${pawed ? 28 : 24} 18" shape-rendering="crispEdges" role="img" aria-label="${pawed ? 'A cat, pleased, one paw up' : 'A cat, asking'}">
+  return `<svg class="ms-flora${droop ? ' droop' : ''}" viewBox="0 0 26 28" shape-rendering="crispEdges" role="img" aria-label="${droop ? 'A tulip, its head hanging' : 'A tulip, standing'}">
     ${cells.join('')}
-    ${pawed ? '' : '<text x="20" y="13.6" font-size="6.4" fill="#9c2a1e" font-family="Georgia, serif">?</text>'}
   </svg>`;
 }
 
@@ -297,10 +290,10 @@ export class ReadingUI {
                <div class="ms-run-in">
                  ${
                    run.days === 0 && run.best > 0
-                     ? `<div class="ms-cat-box">${cat()}<p class="ms-cat-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
+                     ? `<div class="ms-mark-box">${mark(true)}<p class="ms-mark-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
                      : `<div class="ms-tulip">${tulip(run.days)}</div>
                         <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
-                        <div class="ms-cat-up">${cat(true)}</div>`
+                        <div class="ms-mark">${mark()}</div>`
                  }
                </div>
              </section>

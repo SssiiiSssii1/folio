@@ -9,6 +9,7 @@ import { MARKER_COLORS, drawStroke, inkSettings } from './ink.js';
 
 import * as store from './store.js';
 import { firstInside, pageOf } from './leaves.js';
+import { CUT_WORDS } from './reading.js';
 import { notesOn } from './textmarks.js';
 import { clearing, $, esc, field, typing } from './ui-common.js';
 import { wordsUnder } from './words.js';
@@ -96,6 +97,14 @@ export class BookUI {
 
   // ------------------------------------------------------------------ the panel
   /** This book: its contents, pages and your notes; `finding`: at what was looked for last. */
+  /** A book she left for dead says so, the first time she opens it again. */
+  leftNote(meta) {
+    const days = meta.leftFor || 0;
+    if (!days) return '';
+    meta.leftFor = 0; // (said once; the book is being read again)
+    return `<p class="cut-note"><b>${esc(CUT_WORDS.warn)}</b><span>${esc(CUT_WORDS.line(days))}</span></p>`;
+  }
+
   openBook(tab = null, finding = false) {
     const { app } = this;
     const r = app.reader;
@@ -109,6 +118,7 @@ export class BookUI {
       'book',
       '',
       `<div class="meter" id="f-way" hidden><i></i></div>
+       ${leftNote(meta)}
        <div id="f-finds" hidden></div>
        <div id="f-rest">
          <div class="seg" role="tablist">${outline.length ? t('contents', 'index', 'Contents') : ''}${t('pages', 'pages', 'Pages')}${t('notes', 'mark', 'Your notes')}${t('words', 'translate', 'My words')}<button type="button" data-act="all" aria-label="All books" title="All books">${ICON.shelf}</button></div>

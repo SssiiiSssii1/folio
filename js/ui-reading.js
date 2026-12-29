@@ -22,74 +22,6 @@ export const CAT_SAYS = {
 };
 
 /** The cat itself, in pixels, in colour: a grey tabby with big dark eyes and a question beside it. */
-const TULIP = [
-  '.....dd',
-  '....dppd',
-  '....dpld',
-  '....dpld',
-  '.dd.dpld.dd',
-  'dppddplddppd',
-  'dppddplddppd',
-  'dplddplddlpd',
-  'dplddplddlpd',
-  'dplddplddlpd',
-  'dplppplpplpd',
-  'dplppplpplpd',
-  'dplppplpplpd',
-  'dppppppppppd',
-  '.dddoggoddd',
-  '....oggo',
-  'oo..oggo',
-  'ggo.oggo',
-  'ogo.oggo..oo',
-  'oggooggo.oggo',
-  '.oggoggo.ogo',
-  '..oggggooggo',
-  '...ogggoggo',
-  '....oggggo',
-  '....ogggo',
-  '....oggo',
-  '.....oo',
-  '',
-];
-
-
-
-
-
-
-
-
-
-/* The mark beside the streak: one pixel drawing, upright while the streak runs and
-   hanging its head when it breaks. Swap MARK for 'orange' to change the fruit. */
-export const MARK = 'tulip';
-
-function mark(droop = false) {
-  const colours = { d: '#3f2b48', l: '#a37db4', p: '#6b4a7a', g: '#6d8a52', o: '#44582f' };
-  const cells = [];
-  // upright, the flower stands on its stem; drooping, the stem bends and the head hangs
-  // from the bend, turned over, which is what a tulip does when it has given up.
-  const bend = (y) => (droop ? Math.round(Math.max(0, 20 - y) * 0.6) : 0);
-  TULIP.forEach((row, y) => {
-    [...row].forEach((c, x) => {
-      if (c === '.') return;
-      let px = x;
-      let py = y;
-      if (droop && y < 14) {
-        px = 17 - x; // the head, turned over
-        py = 25 - y;
-      } else {
-        px = x + bend(y);
-      }
-      cells.push(`<rect x="${px}" y="${py}" width="1" height="1" fill="${colours[c]}"/>`);
-    });
-  });
-  return `<svg class="ms-flora${droop ? ' droop' : ''}" viewBox="0 0 26 28" shape-rendering="crispEdges" role="img" aria-label="${droop ? 'A tulip, its head hanging' : 'A tulip, standing'}">
-    ${cells.join('')}
-  </svg>`;
-}
-
 const LEDGE_BOOKS = 6; // how many books stand on the slip before it says no more
 
 export class ReadingUI {
@@ -297,8 +229,8 @@ export class ReadingUI {
            <p class="rd-k">The run</p>
            ${
              run.days === 0 && run.best > 0
-               ? `<div class="rd-mark-box">${mark(true)}<p class="rd-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
-               : `<div class="rd-run-in"><p class="rd-line"><b>${run.days}</b> ${run.days === 1 ? 'day' : 'days'} running<span class="rd-dot">·</span>best ${run.best}</p><div class="rd-mark">${mark()}</div></div>`
+               ? `<div class="rd-mark-box"><div class="rd-tulip wilted">${tulip(0, true)}</div><p class="rd-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
+               : `<div class="rd-run-in"><p class="rd-line"><b>${run.days}</b> ${run.days === 1 ? 'day' : 'days'} running<span class="rd-dot">·</span>best ${run.best}</p><div class="rd-tulip">${tulip(run.days)}</div></div>`
            }
          </section>
          <section class="rd-sec rd-aim" role="group" aria-label="A day's reading">
@@ -427,7 +359,7 @@ const ARCH = `<svg class="ms-arch-svg" viewBox="0 0 200 152" aria-hidden="true" 
 </svg>`;
 
 /** The run of days as a tulip: a leaf for each day read in a row, and the flower the stem carries. */
-function tulip(days) {
+function tulip(days, wilt = false) {
   const n = Math.max(0, Math.min(9, days | 0));
   const leaf = (i) => {
     const side = i % 2 ? 1 : -1;
@@ -449,13 +381,15 @@ function tulip(days) {
         <stop offset="1" stop-color="#9ab377"/>
       </linearGradient>
     </defs>
-    <path d="M60 196 C57 150 63 108 60 62" fill="none" stroke="#5d7a46" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="${wilt ? 'M60 196 C58 154 66 120 74 96' : 'M60 196 C57 150 63 108 60 62'}" fill="none" stroke="#5d7a46" stroke-width="2.6" stroke-linecap="round"/>
     <path d="M62 120 C74 112 80 100 80 86" fill="none" stroke="#6d8a52" stroke-width="1.8"/>
     <path d="M80 86 C75 84 71 76 72 68 C79 71 83 78 80 86 Z" fill="url(#petalG)" opacity=".9"/>
     ${Array.from({ length: n }, (_, i) => leaf(i)).join('')}
-    <path d="M60 58 C44 56 36 38 42 20 C48 28 52 38 55 46 C52 32 55 16 60 8 C65 16 68 32 65 46 C68 38 72 28 78 20 C84 38 76 56 60 58 Z" fill="url(#petalG)" stroke="#4a3253" stroke-width=".8"/>
-    <path d="M60 50 C53 46 49 36 50 26 C55 34 58 42 60 50 Z" fill="#b79cc0" opacity=".55"/>
-    <path d="M60 50 C67 46 71 36 70 26 C65 34 62 42 60 50 Z" fill="#4a3253" opacity=".35"/>
+    <g${wilt ? ' transform="translate(74 96) rotate(160) translate(-60 -58)"' : ''}>
+      <path d="M60 58 C44 56 36 38 42 20 C48 28 52 38 55 46 C52 32 55 16 60 8 C65 16 68 32 65 46 C68 38 72 28 78 20 C84 38 76 56 60 58 Z" fill="url(#petalG)" stroke="#4a3253" stroke-width=".8"/>
+      <path d="M60 50 C53 46 49 36 50 26 C55 34 58 42 60 50 Z" fill="#b79cc0" opacity=".55"/>
+      <path d="M60 50 C67 46 71 36 70 26 C65 34 62 42 60 50 Z" fill="#4a3253" opacity=".35"/>
+    </g>
     <path d="M28 196 H92" stroke="#a8823c" stroke-width="1.2" opacity=".7"/>
     <path d="M34 196 C34 190 32 186 28 182 C34 184 38 188 38 196 Z" fill="#79955c" opacity=".8"/>
     <path d="M86 196 C86 190 88 186 92 182 C86 184 82 188 82 196 Z" fill="#79955c" opacity=".8"/>

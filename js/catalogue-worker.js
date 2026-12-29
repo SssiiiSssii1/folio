@@ -1,12 +1,28 @@
 // The catalogue's own lists (assets/catalogue, made by tools/catalogue/build.py), and the search in them: all of it on the device.
 //   in:  { id, words, lib, lang, from, many }     out: { id, total, rows: [{ lib, title, author, lang, key, more }], langs: [[code, how many]] }
 
-const LISTS = ['standard', 'gutenberg', 'idealism', 'perseus', 'greeklibrary', 'eulogikon'];
+const LISTS = ['hindawi', 'standard', 'gutenberg', 'idealism', 'perseus', 'greeklibrary', 'eulogikon'];
 // (of two that fit equally well: the one that is set with more care, or proofread)
-const FIRST = { standard: 6, gutenberg: 4, idealism: 4, perseus: 3, eulogikon: 2, greeklibrary: 1 };
+const FIRST = { hindawi: 5, standard: 6, gutenberg: 4, idealism: 4, perseus: 3, eulogikon: 2, greeklibrary: 1 };
 const lists = new Map();
 
-const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f\u0591-\u05c7\u064b-\u065f\u0670ʼ’'`]/g, '').toLowerCase().replace(/ς/g, 'σ').replace(/ß/g, 'ss').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ø/g, 'o').replace(/ł/g, 'l');
+const fold = (s) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u0591-\u05c7\u064b-\u065f\u0670\u0640ʼ’'`]/g, '')
+    .toLowerCase()
+    .replace(/ς/g, 'σ')
+    .replace(/ß/g, 'ss')
+    .replace(/æ/g, 'ae')
+    .replace(/œ/g, 'oe')
+    .replace(/ø/g, 'o')
+    .replace(/ł/g, 'l')
+    // (Arabic is typed and printed both ways: آ أ إ ٱ are all an alef, ى is a ي at the end of a word, ة a ه, and hamza sits on a seat)
+    .replace(/[آأإٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ئ/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ة/g, 'ه');
 
 /** A list: its lines, and the same folded. */
 function open(name) {

@@ -12,6 +12,7 @@ import { InkUI } from './ui-ink.js';
 import { PanelUI } from './ui-panel.js';
 import { BookUI } from './ui-book.js';
 import { TypeUI } from './ui-type.js';
+import { CatalogueUI } from './ui-catalogue.js';
 
 import { NotesUI } from './ui-notes.js';
 import { ExtraUI } from './ui-extras.js';
@@ -449,7 +450,7 @@ export class UI {
 }
 
 
-for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, NotesUI, ExtraUI]) {
+for (const part of [ShelfUI, RoomUI, InkUI, PanelUI, BookUI, TypeUI, CatalogueUI, NotesUI, ExtraUI]) {
 
   const props = Object.getOwnPropertyDescriptors(part.prototype);
   delete props.constructor;

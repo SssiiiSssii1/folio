@@ -1,8 +1,8 @@
 // The catalogue: free libraries, searched and read from without a server of Folio's own.
 //
-//   lists of its own (js/catalogue-worker.js: nothing leaves the device)   Project Gutenberg, Standard Ebooks, Perseus and
-//                                                                          First1KGreek, The Greek Library, Eulogikon,
-//                                                                          Idealism Edition
+//   lists of its own (js/catalogue-worker.js: nothing leaves the device)   Hindawi, Project Gutenberg, Standard Ebooks,
+//                                                                          Perseus and First1KGreek, The Greek Library,
+//                                                                          Eulogikon, Idealism Edition
 //   asked while you type                                                   the Internet Archive's scans, Wikisource
 //
 // A page may only read from sites that allow it (CORS). gutenberg.org doesn't: its books come from the Internet Archive's
@@ -12,8 +12,9 @@ import { zip } from './zip.js';
 import { wikiBook, wikiSearch } from './wikisource.js';
 
 export const LIBRARIES = [
-  { key: 'gutenberg', name: 'Project Gutenberg' },
+  { key: 'hindawi', name: 'Hindawi (هنداوي)' },
   { key: 'archive', name: 'Internet Archive', live: true },
+  { key: 'gutenberg', name: 'Project Gutenberg' },
   { key: 'standard', name: 'Standard Ebooks' },
   { key: 'wikisource', name: 'Wikisource', live: true },
   { key: 'idealism', name: 'Idealism Edition' },
@@ -152,6 +153,12 @@ const FETCH = {
     const best = ['Text PDF', 'Additional Text PDF', 'Image Container PDF', 'Grayscale PDF'].map((x) => all.find((f) => f.format === x)).find(Boolean) || all.sort((a, b) => b.size - a.size)[0];
     if (!best) throw Object.assign(new Error('404'), { status: 404 });
     const b = await take(cors(row.key, best.name), { ...o, size: +best.size, type: 'application/pdf' });
+    return new File([b], nameFor(row, '.pdf'), { type: 'application/pdf' });
+  },
+  /** Hindawi's own free PDFs (downloads.hindawi.org answers with access-control-allow-origin: *, so a page may fetch them). */
+  async hindawi(row, o) {
+    row.rtl = true;
+    const b = await take(`https://downloads.hindawi.org/books/${enc(row.key)}.pdf`, { ...o, type: 'application/pdf' });
     return new File([b], nameFor(row, '.pdf'), { type: 'application/pdf' });
   },
   async perseus(row, o) {

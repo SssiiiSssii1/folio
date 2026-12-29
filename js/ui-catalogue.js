@@ -7,6 +7,7 @@ let C = null; // (catalogue.js, fetched when it is first wanted)
 const names = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
 const tongue = (l) => (l === 'grc' ? 'Ancient Greek' : l === 'el' ? 'Greek' : l ? names.of(l) : '');
 const PAGE = 60;
+const arabic = (s) => /[\u0600-\u06ff]/.test(s);
 
 export class CatalogueUI {
   async openCatalogue() {
@@ -15,6 +16,8 @@ export class CatalogueUI {
     const c = (this.cat ||= { words: '', lib: null, lang: null, jobs: new Map() });
     const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="found"></div>', field('f-cat', 'Search free libraries', c.words));
     const input = $('f-cat');
+    input.placeholder = 'ابحث: عنوان أو مؤلف';
+    input.dir = 'auto'; // (what she types decides which way the field reads)
     c.lib = c.lang = null; // (all libraries again; the words stay, marked, so that new ones take their place)
     clearing(input);
     const box = body.querySelector('.found');
@@ -26,6 +29,10 @@ export class CatalogueUI {
     };
     input.addEventListener('input', () => {
       c.words = input.value;
+      // (letters of Arabic: she means the Arabic books, so the language is Arabic until she says otherwise)
+      if (arabic(c.words)) {
+        if (!c.lang) (c.lang = 'ar'), (c.langAuto = true);
+      } else if (c.langAuto) (c.lang = null), (c.langAuto = false);
       ask(260);
     });
     typing(input, () => {
@@ -38,6 +45,7 @@ export class CatalogueUI {
       const k = b.parentElement.dataset.k;
       c[k] = c[k] === b.dataset.v ? null : b.dataset.v || null;
       if (k === 'lib') c.lang = null;
+      if (k === 'lang') c.langAuto = false;
       body.scrollTop = 0;
       ask();
     });
@@ -154,7 +162,7 @@ export class CatalogueUI {
     const chip = (v, on, text) => `<button type="button" data-v="${v}" aria-pressed="${on}">${esc(text)}</button>`;
     const libs = C.LIBRARIES.map((l) => chip(l.key, l.key === lib, l.name)).join('');
     if (a.dataset.now !== `${lib}`) (a.innerHTML = libs), (a.dataset.now = `${lib}`), a.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-    const some = langs.slice(0, 14);
+    const some = [...langs].sort((a, b) => (b[0] === 'ar') - (a[0] === 'ar') || b[1] - a[1]).slice(0, 14);
     if (c.lang && !some.some(([l]) => l === c.lang)) some.unshift([c.lang, 0]);
     b.hidden = some.length < 2 && !c.lang;
     b.innerHTML = some.map(([l]) => chip(l, l === c.lang, tongue(l))).join('');
@@ -162,9 +170,15 @@ export class CatalogueUI {
 
   catRow(row, box) {
     const i = box.rows.push(row) - 1;
-    const about = [row.author, tongue(row.lang), row.more && !/^(?:eulogikon|greeklibrary|idealism)$/.test(row.lib) ? `tr. ${row.more}` : row.more, row.volume, row.year].filter(Boolean).join(' · ');
-    const pic = row.lib === 'archive' ? `<span class="pic"><img src="https://archive.org/services/img/${encodeURIComponent(row.key)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '';
-    return `<li><button type="button" data-row="${i}" data-src="${esc(C.sourceOf(row))}">${pic}<span class="w"><b>${esc(row.title)}</b><small>${esc(about)}</small></span><span class="state">${this.catState(row)}</span></button></li>`;
+    const arabic = row.lib === 'hindawi' || row.lang === 'ar';
+    const about = [row.author, arabic ? '' : tongue(row.lang), row.more && !/^(?:eulogikon|greeklibrary|idealism)$/.test(row.lib) ? `tr. ${row.more}` : row.more, row.volume, row.year].filter(Boolean).join(' · ');
+    const pic =
+      row.lib === 'archive'
+        ? `<span class="pic"><img src="https://archive.org/services/img/${encodeURIComponent(row.key)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
+        : row.lib === 'hindawi'
+          ? `<span class="pic"><img src="https://downloads.hindawi.org/covers/svg/270x360/${encodeURIComponent(row.key)}.svg" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
+          : '';
+    return `<li><button type="button" data-row="${i}" data-src="${esc(C.sourceOf(row))}">${pic}<span class="w"${arabic ? ' dir="rtl"' : ''}><b>${esc(row.title)}</b><small>${esc(about)}</small></span><span class="state">${this.catState(row)}</span></button></li>`;
   }
 
   catState(row) {
@@ -200,7 +214,7 @@ export class CatalogueUI {
     } catch (e) {
       if (e.name !== 'AbortError') {
         console.warn('catalogue', src, e);
-        this.toast(e.status === 404 ? `Not to be had: ${row.title}` : navigator.onLine === false || !e.status ? 'No connection' : `${row.title}: ${e.status}`, 4200);
+        this.toast(e.status === 404 || e.status === 403 ? `Not to be had: ${row.title}` : navigator.onLine === false || !e.status ? 'No connection' : `${row.title}: ${e.status}`, 4200);
       }
     } finally {
       jobs.delete(src);

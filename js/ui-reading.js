@@ -11,7 +11,7 @@ import { ICON } from './icons.js';
 import { $, esc } from './ui-common.js';
 import { coverPic } from './ui-pictures.js';
 import { status as statusOf } from './arrange.js';
-import { dayKey, goal, setGoal, spoken, streak, week, progressOf, weekday } from './reading.js';
+import { dateLine, dayKey, goal, setGoal, shortDay, spoken, streak, week, progressOf, weekday } from './reading.js';
 import { readExport, planImport } from './goodreads.js';
 import * as store from './store.js';
 
@@ -205,6 +205,7 @@ export class ReadingUI {
     const days = weekNow.days;
     const pct = want ? Math.min(100, Math.round((100 * todayMs) / (want * 60000))) : 0;
     const books = this.readingNow;
+    const finished = app.metas.filter((m) => m.finishedAt).sort((a, b) => b.finishedAt - a.finishedAt);
     const book = books[0] || null;
     const bp = book ? progressOf(book) : null;
     const done = weekNow.finished.length;
@@ -256,12 +257,31 @@ export class ReadingUI {
                    .slice(0, 3)
                    .map((b) => {
                      const p = progressOf(b);
-                     return `<div class="rd-book"><p class="rd-book-t">${esc(b.title)}</p><p class="rd-book-a">${p.percent} per cent${b.author ? ` · ${esc(b.author)}` : ''}</p><div class="rd-rule" aria-hidden="true"><i style="width:${p.percent}%"></i></div></div>`;
+                     const late = b.dueAt && b.dueAt < Date.now() - 864e5;
+                     const began = b.startedAt || b.openedAt;
+                     const when = began ? `Started ${esc(shortDay(began))}` : 'Not begun yet';
+                     return `<div class="rd-book">
+                       <p class="rd-book-t">${esc(b.title)}</p>
+                       <p class="rd-book-a">${p.percent} per cent${b.author ? ` · ${esc(b.author)}` : ''}</p>
+                       <div class="rd-rule" aria-hidden="true"><i style="width:${p.percent}%"></i></div>
+                       <p class="rd-dates${late ? ' late' : ''}"><span>${when}</span><span class="rd-dot">·</span><span class="rd-due"><span class="rd-due-w" data-words="${esc(b.id)}">${b.dueAt ? `finish by ${esc(shortDay(b.dueAt))}` : 'set a day to finish'}</span><input type="date" data-due="${esc(b.id)}" value="${b.dueAt ? dateInput(b.dueAt) : ''}" aria-label="The day you mean to finish ${esc(b.title)}"></span></p>
+                     </div>`;
                    })
                    .join('')
                : `<p class="rd-book-a">No book begun and left open.</p>`
            }
          </section>
+         ${
+           finished.length
+             ? `<section class="rd-sec rd-done">
+           <h3>Read to the end</h3>
+           ${finished
+             .slice(0, 4)
+             .map((b) => `<div class="rd-book"><p class="rd-book-t">${esc(b.title)}</p><p class="rd-book-a">${esc(dateLine(b))}</p></div>`)
+             .join('')}
+         </section>`
+             : ''
+         }
          <section class="rd-sec rd-goodreads">
            <button type="button" class="rd-btn" data-act="import">Bring in a Goodreads shelf</button>
            <p class="rd-quiet">A CSV from Goodreads, read here on the device: the shelves, the stars and the days you finished a book, put on the books you already have.</p>
@@ -286,6 +306,20 @@ export class ReadingUI {
       body.querySelector('.rd-today .rd-of').textContent = `of ${aimWords(n)}`;
       this.syncLedge();
     };
+    // the day she means to finish a book: the words are hers to tap, and the day she picks is written on the book
+    body.addEventListener('change', (e) => {
+      const el = e.target.closest('[data-due]');
+      if (!el) return;
+      const meta = app.metas.find((m) => m.id === el.dataset.due);
+      if (!meta) return;
+      if (el.value) meta.dueAt = new Date(`${el.value}T12:00:00`).getTime();
+      else delete meta.dueAt;
+      Promise.resolve(app.updateMeta(meta)).catch(() => {});
+      const words = body.querySelector(`[data-words="${meta.id}"]`);
+      if (words) words.textContent = meta.dueAt ? `finish by ${shortDay(meta.dueAt)}` : 'set a day to finish';
+      const line = el.closest('.rd-dates');
+      if (line) line.classList.toggle('late', !!meta.dueAt && meta.dueAt < Date.now() - 864e5);
+    });
     for (const f of ['ms-h', 'ms-m']) {
       const el = $(f);
       el.addEventListener('change', () => put(aim()));
@@ -335,6 +369,12 @@ export class ReadingUI {
       }
     });
   }
+}
+
+/** A day as a date field wants it: 2026-12-12. */
+function dateInput(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** A day's aim in words: 20 min, 1 h 30 min. */
@@ -566,10 +606,10 @@ async function dayView(app, date) {
   const long = when.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const books = ids.length
     ? ids
-        .map(
-          (b) =>
-            `<p class="rd-day-book">${esc(b.meta ? b.meta.title : 'A book no longer here')}<span>${spoken(b.ms)}</span></p>`,
-        )
+        .map((b) => {
+          const when = b.meta ? dateLine(b.meta) : '';
+          return `<div class="rd-day-one"><p class="rd-day-book">${esc(b.meta ? b.meta.title : 'A book no longer here')}<span>${spoken(b.ms)}</span></p>${when ? `<p class="rd-day-dates">${esc(when)}</p>` : ''}</div>`;
+        })
         .join('')
     : `<p class="rd-quiet">Nothing recorded in a book that day.</p>`;
   return `<div class="rd-day-in">

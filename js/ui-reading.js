@@ -43,7 +43,23 @@ const CAT = [
   '...ddmmmmmmmmmmmdd..',
 ];
 
-function cat() {
+/* The other half of the pair: the same cat, one paw up. Head rows are shared so
+   the two faces are the same face; only the paw is new. */
+const PAW = [
+  '....dd......',
+  '...dlld.....',
+  '...dlld.....',
+  '...dlld.....',
+  '...dlldd....',
+  '..ddllldd...',
+  '.dllllllmd..',
+  'dllllllmmd..',
+  'dllllllmmd..',
+  '.dlllmmmd...',
+  '..dddddd....',
+];
+
+function cat(pawed = false) {
   const colours = { d: '#6d6a67', m: '#8f8b87', l: '#b8b3ad', k: '#241f1c', w: '#fdfbf4', p: '#b5777d' };
   const cells = [];
   CAT.forEach((row, y) => {
@@ -52,9 +68,15 @@ function cat() {
       cells.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${colours[c]}"/>`);
     });
   });
-  return `<svg class="ms-cat" viewBox="0 0 24 18" shape-rendering="crispEdges" role="img" aria-label="A cat, asking">
+  if (pawed) {
+    PAW.forEach((row, y) => [...row].forEach((ch, x) => {
+      const fill = colours[ch];
+      if (fill) cells.push(`<rect x="${x + 21}" y="${y + 4}" width="1" height="1" fill="${fill}"/>`);
+    }));
+  }
+  return `<svg class="ms-cat${pawed ? ' up' : ''}" viewBox="0 0 ${pawed ? 33 : 24} 18" shape-rendering="crispEdges" role="img" aria-label="${pawed ? 'A cat, pleased, one paw up' : 'A cat, asking'}">
     ${cells.join('')}
-    <text x="20" y="13.6" font-size="6.4" fill="#9c2a1e" font-family="Georgia, serif">?</text>
+    ${pawed ? '' : '<text x="20" y="13.6" font-size="6.4" fill="#9c2a1e" font-family="Georgia, serif">?</text>'}
   </svg>`;
 }
 
@@ -260,7 +282,8 @@ export class ReadingUI {
                    run.days === 0 && run.best > 0
                      ? `<div class="ms-cat-box">${cat()}<p class="ms-cat-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
                      : `<div class="ms-tulip">${tulip(run.days)}</div>
-                        <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>`
+                        <p class="ms-streak"><b>${run.days}</b><span>day streak<em>best ${run.best}</em></span></p>
+                        <div class="ms-cat-up">${cat(true)}</div>`
                  }
                </div>
              </section>

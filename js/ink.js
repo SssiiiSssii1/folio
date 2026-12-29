@@ -64,7 +64,10 @@ export const PENCIL_COLORS = [
   { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'Blue' },
 ];
 
-export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker' };
+export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker', ruler: 'marker' };
+// Tools that lay a straight line: the ruler highlighter draws from where she presses to where she lifts, so a line of
+// text is one stroke and not a wobble. `straight` is kept on the stroke, so a mark made with it is drawn as it was.
+export const STRAIGHT = new Set(['ruler']);
 const BASE_W = { pen: 2.4 / 1024, marker: 21 / 1024 };
 // ranges for the settings sliders (size is a multiple of the base width)
 export const RANGES = {
@@ -79,6 +82,7 @@ const DEFAULTS = {
   pencil: { color: 'graphite', grade: 'HB', size: 1, pressure: 0.8, smooth: 0.25 },
   pink: { color: 'pink', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
   yellow: { color: 'yellow', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
+  ruler: { color: 'yellow', size: 1, pressure: 0, opacity: 1, tip: 'chisel', smooth: 0, lines: true },
   eraser: { size: 1 },
 };
 const LS_KEY = 'folio.ink.v1';
@@ -115,6 +119,64 @@ class InkSettings {
   markerColor(tool) {
     const id = this.get(tool).color;
     return MARKER_COLORS.find((c) => c.id === id) || MARKER_COLORS[0];
+  }
+  /** The colour a tool writes in now: the one she mixed for it, or the ink it is named for. */
+  rgbOf(tool) {
+    const st = this.get(tool);
+    if (st.rgb) return st.rgb;
+    const kind = TOOL_KIND[tool] || 'marker';
+    if (kind === 'pen') return this.penColor().rgb;
+    if (kind === 'pencil') return this.pencilColor().rgb || this.pencilGrade().rgb;
+    return this.markerColor(tool).rgb;
+  }
+  /** … and how much of it: her own opacity for it, or the ink's own strength. */
+  alphaOf(tool) {
+    const st = this.get(tool);
+    const kind = TOOL_KIND[tool] || 'marker';
+    if (kind === 'pen') return st.alpha != null ? st.alpha : 0.96;
+    if (kind === 'pencil') {
+      const base = this.pencilColor().a || this.pencilGrade().a;
+      return st.alpha != null ? st.alpha : base;
+    }
+    const base = Math.min(1, this.markerColor(tool).a * (st.opacity ?? 1));
+    return st.alpha != null ? st.alpha : base;
+  }
+  /** A colour mixed here is hers: the tool is no longer "the yellow one", it is the one in this colour. */
+  setColor(tool, rgb) {
+    this.v[tool].rgb = rgb.map((v) => Math.round(v));
+    this.v[tool].color = null;
+    this.save();
+    for (const f of this.listeners) f(tool, 'rgb', this.v[tool].rgb);
+  }
+  setAlpha(tool, a) {
+    this.v[tool].alpha = Math.max(0, Math.min(1, a));
+    this.save();
+    for (const f of this.listeners) f(tool, 'alpha', this.v[tool].alpha);
+  }
+  /** The colours she keeps, in the order she kept them. */
+  get palette() {
+    return Array.isArray(this.v.palette) ? this.v.palette : [];
+  }
+  keepColor(rgb, a = 1) {
+    const list = this.palette.filter((c) => !(c.rgb[0] === rgb[0] && c.rgb[1] === rgb[1] && c.rgb[2] === rgb[2] && Math.abs(c.a - a) < 0.02));
+    list.push({ rgb: rgb.map((v) => Math.round(v)), a: +a.toFixed(2) });
+    this.v.palette = list.slice(-8);
+    this.save();
+    for (const f of this.listeners) f(null, 'palette', this.v.palette);
+  }
+  forgetColor(i) {
+    const list = this.palette.slice();
+    list.splice(i, 1);
+    this.v.palette = list;
+    this.save();
+    for (const f of this.listeners) f(null, 'palette', this.v.palette);
+  }
+  save() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(this.v));
+    } catch {
+      /* not persisted this time */
+    }
   }
   penColor() {
     const id = this.v.pen.color;
@@ -175,23 +237,21 @@ export function makeStroke(tool, settings = inkSettings) {
   const kind = TOOL_KIND[tool] || 'marker';
   const st = settings.get(tool);
   if (kind === 'pen') {
-    const col = settings.penColor();
-    return { tool, c: col.rgb, a: 0.96, w: round5(BASE_W.pen * st.size), tip: 'round', pts: [], wf: [] };
+    return { tool, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5(BASE_W.pen * st.size), tip: 'round', pts: [], wf: [], ...(STRAIGHT.has(tool) && { straight: 1 }) };
   }
   if (kind === 'pencil') {
     const g = settings.pencilGrade();
-    const col = settings.pencilColor();
-    return { tool, g: g.id, c: col.rgb || g.rgb, a: col.a || g.a, w: round5((g.w / 1024) * st.size), tip: 'round', pts: [], wf: [], gf: [] };
+    return { tool, g: g.id, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5((g.w / 1024) * st.size), tip: 'round', pts: [], wf: [], gf: [], ...(STRAIGHT.has(tool) && { straight: 1 }) };
   }
-  const col = settings.markerColor(tool);
   return {
     tool,
-    c: col.rgb,
-    a: round2(Math.min(1, col.a * st.opacity)),
+    c: settings.rgbOf(tool),
+    a: round2(Math.min(1, settings.alphaOf(tool))),
     w: round5(BASE_W.marker * st.size),
     tip: st.tip,
     pts: [],
     wf: [],
+    ...(STRAIGHT.has(tool) && { straight: 1 }),
   };
 }
 
@@ -608,6 +668,8 @@ export class InkLayer {
       page,
       stroke,
       kind,
+      straight: !!stroke.straight,
+      origin: [u, v],
       sens: p == null ? 0 : st.pressure,
       k: st.smooth || 0,
       su: u,
@@ -656,6 +718,24 @@ export class InkLayer {
     L.ru = u;
     L.rv = v;
     L.rp = p;
+    // The ruler highlighter: the line runs from where she pressed to where her finger is now, so she sees the stroke
+    // it will be before she lifts. Within a few degrees of flat it is laid flat — a page that sits a little crooked
+    // would otherwise have a line drawn across two lines of text — and beyond that it keeps her own angle.
+    if (L.straight) {
+      const [u0, v0] = L.origin;
+      const du = Math.abs(u - u0);
+      const dv = Math.abs(v - v0);
+      const flat = dv <= du * Math.tan((3.5 * Math.PI) / 180);
+      const ue = round4(u);
+      const ve = round4(flat ? v0 : v);
+      const pts = L.stroke.pts;
+      if (pts.length === 2 && pts[0] === round4(u0) && pts[1] === round4(v0) && pts[2] === ue && pts[3] === ve) return;
+      L.stroke.pts = [round4(u0), round4(v0), ue, ve];
+      L.stroke.wf = [1, 1];
+      if (L.stroke.gf) L.stroke.gf = [L.stroke.gf[0] ?? 1, L.stroke.gf[0] ?? 1];
+      this.invalidate(L.page, false);
+      return;
+    }
     if (tilt != null) L.st = L.st == null ? tilt : L.st + (tilt - L.st) * 0.3; // tilt wobbles too
     // steadiness: the drawn point trails the pencil a little, ironing out tremor
     const f = 1 - 0.82 * L.k;
@@ -687,7 +767,7 @@ export class InkLayer {
     const pts = stroke.pts;
     const du = L.ru - pts[pts.length - 2];
     const dv = (L.rv - pts[pts.length - 1]) / this.aspect;
-    if (du * du + dv * dv > 0.0006 * 0.0006) this.push(L.ru, L.rv, L.sp, L.st);
+    if (!L.straight && du * du + dv * dv > 0.0006 * 0.0006) this.push(L.ru, L.rv, L.sp, L.st);
     this.live = null;
     if (pts.length === 2) {
       // a dot
@@ -719,26 +799,40 @@ export class InkLayer {
     this.invalidate(p, false);
   }
 
-  /** Remove every stroke touched by an eraser at (u, v). Returns the number removed. */
+  /**
+   * The rubber at (u, v): it takes away what it passes over and leaves the rest of the mark where it was — the middle
+   * of a long highlight goes, its two ends stay; the tail of a letter goes, the letter stands. Nothing is left behind
+   * where it passed: the ink there is gone, not covered. What is left is kept as strokes of its own, so a page opened
+   * again tomorrow has exactly what the page had tonight.
+   * → how many strokes it changed.
+   */
   eraseAt(page, u, v, radius = 0.018 * inkSettings.get('eraser').size) {
     const list = this.marks.get(page);
     if (!list || !list.length) return 0;
     const a = this.aspect;
-    const keep = [];
-    const gone = [];
+    const was = [];
+    const now = [];
+    let changed = 0;
     for (const s of list) {
-      if (hitStroke(s, u, v / a, radius + (s.w * maxOf(s.wf)) / 2, a)) {
-        gone.push(s);
-      } else keep.push(s);
+      if (s.tool === 'hand' || !s.pts || s.pts.length < 4) continue;
+      const half = (s.w * maxOf(s.wf)) / 2;
+      if (!hitStroke(s, u, v / a, radius + half, a)) continue;
+      const pieces = splitStroke(s, u, v, radius, a);
+      if (pieces.length === 1 && pieces[0] === s) continue;
+      was.push(s);
+      now.push(...pieces);
+      changed++;
     }
-    const removed = gone.length;
-    if (removed) {
-      this.did({ type: 'remove', page, strokes: gone });
-      this.marks.set(page, keep);
-      this.invalidate(page);
-      this.save(page);
-    }
-    return removed;
+    if (!changed) return 0;
+    const drop = new Set(was);
+    const next = [];
+    for (const s of list) if (!drop.has(s)) next.push(s);
+    next.push(...now);
+    this.did({ type: 'swap', page, strokes: now, was });
+    this.marks.set(page, next);
+    this.invalidate(page);
+    this.save(page);
+    return changed;
   }
 
   clearPage(page) {
@@ -1217,6 +1311,66 @@ function drawGraphite(ctx, s, look, W, H, clip) {
   ctx.globalAlpha = look.alpha;
   ctx.drawImage(scratch, 0, 0, bw, bh, x0, y0, bw, bh);
   ctx.restore();
+}
+
+/**
+ * A stroke cut by the rubber at (u, v), radius r: the pieces of it that are left. The stroke is followed as it is drawn,
+ * a fine step at a time; every step the rubber does not cover is kept, with its own width and grain, and the runs of
+ * those steps are the pieces. A piece of no length is no piece: it is gone.
+ */
+function splitStroke(s, u, v, r, aspect) {
+  const p = s.pts;
+  const n = p.length / 2;
+  if (n < 2) return [];
+  const half = (x) => (s.w * (s.wf && s.wf[x] != null ? s.wf[x] : 1)) / 2;
+  const step = 0.0016; // about two pixels on a 1024-wide page
+  const runs = [];
+  let run = null;
+  const push = (x, y, wf, gf) => {
+    if (!run) {
+      run = { pts: [], wf: [], gf: s.gf ? [] : null };
+      runs.push(run);
+    }
+    run.pts.push(x, y);
+    run.wf.push(wf);
+    if (run.gf) run.gf.push(gf);
+  };
+  const breakRun = () => {
+    run = null;
+  };
+  for (let i = 0; i < n - 1; i++) {
+    const x0 = p[2 * i];
+    const y0 = p[2 * i + 1];
+    const x1 = p[2 * i + 2];
+    const y1 = p[2 * i + 3];
+    const len = Math.hypot((x1 - x0), (y1 - y0) / aspect);
+    const steps = Math.max(1, Math.ceil(len / step));
+    for (let k = i ? 1 : 0; k <= steps; k++) {
+      const t = k / steps;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      const wf = (s.wf ? s.wf[i] + ((s.wf[i + 1] ?? s.wf[i]) - s.wf[i]) * t : 1);
+      const gf = s.gf ? (s.gf[i] ?? 1) + ((s.gf[i + 1] ?? s.gf[i]) - (s.gf[i] ?? 1)) * t : 1;
+      const dx = x - u;
+      const dy = (y - v) / aspect;
+      const reach = r + (s.w * wf) / 2;
+      if (dx * dx + dy * dy <= reach * reach) breakRun();
+      else push(round4(x), round4(y), round2(wf), round2(gf));
+    }
+  }
+  // a piece that is hardly a piece is a fleck of ink where the rubber stopped: it goes with the rest
+  const pieces = [];
+  for (const r2 of runs) {
+    const count = r2.pts.length / 2;
+    if (count < 2) continue;
+    let len = 0;
+    for (let i = 1; i < count; i++) len += Math.hypot(r2.pts[2 * i] - r2.pts[2 * i - 2], (r2.pts[2 * i + 1] - r2.pts[2 * i - 1]) / aspect);
+    if (len < Math.max(0.004, half(0) * 0.8)) continue;
+    const piece = { ...s, pts: r2.pts, wf: r2.wf };
+    if (s.gf) piece.gf = r2.gf;
+    pieces.push(piece);
+  }
+  return pieces;
 }
 
 function hitStroke(s, u, vy, r, aspect) {

@@ -5,7 +5,41 @@ import { inkSettings, PEN_COLORS, MARKER_COLORS, PENCIL_COLORS, PENCIL_GRADES, R
 import { $, choose, fill, slider } from './ui-common.js';
 import { drawTool } from './ui-pictures.js';
 
-const NAMES = { pen: 'Pen', pencil: 'Pencil', marker: 'Highlighter', eraser: 'Eraser' };
+const NAMES = { pen: 'Pen', pencil: 'Pencil', marker: 'Highlighter', ruler: 'Ruler highlighter', eraser: 'Eraser' };
+
+/**
+ * The colours on the chart: pigments mixed from the three primaries, in two strengths (a deep row and a pale one), and
+ * the greys beside them. Not a colour wheel: a chart of what can be mixed, laid out as a printer would lay out his
+ * patches, which is what a sheet of samples in a paint box is.
+ */
+export const CHART = (() => {
+  const out = [];
+  const HUE = 12;
+  for (const [l, s0] of [[0.43, 0.52], [0.71, 0.46]]) {
+    for (let i = 0; i < HUE; i++) {
+      const h = (i / HUE) * 360;
+      out.push({ rgb: hslToRgb(h, s0, l), name: hueName(h, l) });
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const v = Math.round(26 + (i * 194) / 5);
+    out.push({ rgb: [v, v, v], name: v < 90 ? 'Black' : v > 210 ? 'White' : 'Grey' });
+  }
+  return out;
+})();
+
+function hslToRgb(h, s, l) {
+  const f = (n) => {
+    const k = (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  };
+  return [f(0), f(8), f(4)];
+}
+function hueName(h, l) {
+  const names = ['Red', 'Orange', 'Yellow', 'Green', 'Turquoise', 'Blue', 'Violet', 'Purple', 'Crimson', 'Rose', 'Rust', 'Olive'];
+  return `${names[Math.floor((h / 360) * 12) % 12]}${l > 0.6 ? ', pale' : ''}`;
+}
 const HOLD = 420; // ms: this long on a tool opens its settings
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const css = (rgb, a = 1) => `rgba(${rgb.join(',')},${a})`;
@@ -48,14 +82,29 @@ export class InkUI {
     pop.addEventListener('input', (e) => {
       const { k } = e.target.dataset;
       if (!k) return;
-      inkSettings.set(this.inkTool, k, parseFloat(e.target.value));
+      if (k === 'alpha') inkSettings.setAlpha(this.inkTool, parseFloat(e.target.value));
+      else inkSettings.set(this.inkTool, k, parseFloat(e.target.value));
       fill(e.target);
       this.drawInkPreview();
     });
     pop.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      const { color, grade, tip, reset, lines } = b.dataset;
+      const { color, grade, tip, reset, lines, pigment, keep, forget } = b.dataset;
+      if (pigment != null) {
+        const rgb = pigment.split(',').map(Number);
+        inkSettings.setColor(this.inkTool, rgb);
+        this.toast(`${this.inkName(this.inkTool)}`, 1200);
+        return this.buildInkPop();
+      }
+      if (keep != null) {
+        inkSettings.keepColor(inkSettings.rgbOf(this.inkTool), inkSettings.alphaOf(this.inkTool));
+        return this.buildInkPop();
+      }
+      if (forget != null) {
+        inkSettings.forgetColor(+forget);
+        return this.buildInkPop();
+      }
       if (lines) {
         inkSettings.set(this.inkTool, 'lines', inkSettings.get(this.inkTool).lines === false);
         this.buildInkPop();
@@ -79,7 +128,15 @@ export class InkUI {
       const name = this.inkName(tool);
       b.setAttribute('aria-label', name);
       b.title = name;
-      drawTool(b.firstChild, kind, this.inkRgb(tool));
+      if (tool === 'ruler') {
+        // (a straight rule in its own ink: the one highlighter that draws a line, not a wobble)
+        if (b.firstChild && b.firstChild.tagName !== 'CANVAS') b.replaceChildren();
+        b.innerHTML = ICON.lines;
+        b.firstChild.style.color = css(this.inkRgb(tool));
+        b.style.color = css(this.inkRgb(tool));
+        continue;
+      }
+      if (b.firstChild && b.firstChild.tagName === 'CANVAS') drawTool(b.firstChild, kind, this.inkRgb(tool));
     }
     this.syncInkRow();
     this.syncMini();
@@ -87,9 +144,11 @@ export class InkUI {
 
   inkRgb(tool) {
     if (tool === 'eraser') return [0, 0, 0];
-    if (tool === 'pen') return inkSettings.penColor().rgb;
-    if (tool === 'pencil') return inkSettings.pencilColor().rgb || inkSettings.pencilGrade().rgb;
-    return hexRgb(inkSettings.markerColor(tool).ui);
+    if (TOOL_KIND[tool] === 'marker') {
+      const st = inkSettings.get(tool);
+      return st.rgb || hexRgb(inkSettings.markerColor(tool).ui);
+    }
+    return inkSettings.rgbOf(tool);
   }
 
   /** The colours in reach beside the tool in hand: the pen's inks, or the highlighter's washes. */
@@ -142,9 +201,12 @@ export class InkUI {
 
   inkName(tool) {
     if (tool === 'eraser') return NAMES.eraser;
-    if (tool === 'pen') return `${NAMES.pen}, ${inkSettings.penColor().name.toLowerCase()}`;
-    if (tool === 'pencil') return `${NAMES.pencil}, ${inkSettings.pencilColor().name.toLowerCase()}`;
-    return `${NAMES.marker}, ${inkSettings.markerColor(tool).name.toLowerCase()}`;
+    const kind = TOOL_KIND[tool] || 'marker';
+    const name = NAMES[kind] || NAMES.marker;
+    if (inkSettings.get(tool).rgb) return `${name}, her own colour`;
+    if (kind === 'pen') return `${name}, ${inkSettings.penColor().name.toLowerCase()}`;
+    if (kind === 'pencil') return `${name}, ${inkSettings.pencilColor().name.toLowerCase()}`;
+    return `${name}, ${inkSettings.markerColor(tool).name.toLowerCase()}`;
   }
 
   syncTools(tool) {
@@ -207,18 +269,28 @@ export class InkUI {
     const pop = $('ink-pop');
     pop.setAttribute('aria-label', NAMES[kind]);
     const reset = `<button type="button" class="ib" data-reset="1" aria-label="As it came" title="As it came" style="min-width:40px;height:40px">${ICON.reset}</button>`;
+    const kept = inkSettings.palette;
+    const now = inkSettings.rgbOf(tool);
+    const alpha = inkSettings.alphaOf(tool);
+    const same = (c) => c.rgb[0] === now[0] && c.rgb[1] === now[1] && c.rgb[2] === now[2];
     pop.innerHTML = [
       '<canvas id="ip-preview" aria-hidden="true"></canvas>',
+      kind === 'eraser' ? '' : `<div class="chart" role="group" aria-label="Colours">${CHART.map((c) => `<button type="button" class="pig" data-pigment="${c.rgb.join(',')}" aria-label="${c.name}" title="${c.name}"${same(c) ? ' aria-pressed="true"' : ''} style="--pig:${css(c.rgb)}"></button>`).join('')}</div>`,
+      kind === 'eraser' ? '' : `<div class="keep" role="group" aria-label="Your colours"><span class="k">Kept</span>${kept
+        .map((c, i) => `<button type="button" class="pig kept" data-pigment="${c.rgb.join(',')}" aria-label="Your colour ${i + 1}" title="Your colour" style="--pig:${css(c.rgb)}"><i data-forget="${i}" role="button" aria-label="Let it go" title="Let it go">×</i></button>`)
+        .join('')}<button type="button" class="pig add" data-keep="1" aria-label="Keep this colour" title="Keep this colour">${ICON.plus}</button></div>`,
       colours.length
-        ? `<div class="inks" role="radiogroup" aria-label="Colour">${colours
-            .map((c) => `<button type="button" class="dot" role="radio" data-color="${c.id}" aria-checked="${c.id === st.color}" aria-label="${c.name}" title="${c.name}" style="background:${c.ui && kind === 'marker' ? c.ui : css(c.rgb || lead.rgb.map((v) => Math.round(v + (255 - v) * 0.18)))}"></button>`)
+        ? `<div class="inks" role="radiogroup" aria-label="The usual inks">${colours
+            .map((c) => `<button type="button" class="dot" role="radio" data-color="${c.id}" aria-checked="${!st.rgb && c.id === st.color}" aria-label="${c.name}" title="${c.name}" style="background:${c.ui && kind === 'marker' ? c.ui : css(c.rgb || lead.rgb.map((v) => Math.round(v + (255 - v) * 0.18)))}"></button>`)
             .join('')}${reset}</div>`
-        : '',
+        : reset,
       kind === 'pencil'
         ? `<div class="leads" role="radiogroup" aria-label="Lead">${PENCIL_GRADES.map((g) => `<button type="button" role="radio" data-grade="${g.id}" aria-checked="${g.id === st.grade}" aria-label="${g.name}" title="${g.name}"><canvas></canvas>${g.id}</button>`).join('')}</div>`
         : '',
-      slider({ k: 'size', min: rng.size[0], max: rng.size[1], step: 0.05, value: st.size, name: 'Thickness', cls: 'wedge' }).replace(/<\/div>$/, kind === 'eraser' ? `${reset}</div>` : '</div>'),
-      rng.opacity ? slider({ k: 'opacity', min: rng.opacity[0], max: rng.opacity[1], step: 0.05, value: st.opacity, name: 'Strength', style: `--tr:linear-gradient(90deg,${css(rgb, 0.25)},${css(rgb)})` }) : '',
+      slider({ k: 'size', min: rng.size[0], max: rng.size[1], step: 0.05, value: st.size, name: 'Thickness', cls: 'wedge' }),
+      kind !== 'eraser'
+        ? slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', style: `--tr:linear-gradient(90deg,${css(now, 0.12)},${css(now)})` })
+        : '',
       kind !== 'eraser' ? slider({ k: 'pressure', min: 0, max: 1, step: 0.05, value: st.pressure, name: 'How much it follows your pressure', from: 'press' }) : '',
       kind !== 'eraser' ? slider({ k: 'smooth', min: 0, max: 1, step: 0.05, value: st.smooth, name: 'Steadiness', from: 'steady' }) : '',
       kind === 'marker'

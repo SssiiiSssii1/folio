@@ -234,6 +234,34 @@ export class Clock {
   }
 }
 
+/**
+ * The books she cut off mid-way: begun, not finished, and left untouched for more than a week. Opening one again is
+ * all it takes to bring it back, because opening it is what sets openedAt.
+ */
+export const CUT_OFF_DAYS = 7;
+
+/** How many whole days since she last had this book open, or null when she has never opened it. */
+export function daysLeft(meta, now = Date.now()) {
+  const at = meta && (meta.openedAt || meta.startedAt);
+  if (!at) return null;
+  return Math.max(0, Math.floor((now - at) / DAY_MS));
+}
+
+/** Is this one of the books she cut off mid-way? */
+export function cutOff(meta, now = Date.now()) {
+  if (!meta || meta.finishedAt) return false;
+  const d = daysLeft(meta, now);
+  return d != null && d > CUT_OFF_DAYS;
+}
+
+/** The words on the block. One place, so they are easy to change. */
+export const CUT_WORDS = {
+  head: 'The Chopping Block',
+  sub: 'Books you cut off mid-way.',
+  line: (days) => `abandoned ${days} ${days === 1 ? 'day' : 'days'} ago · still waiting`,
+  warn: 'You left this one for dead.',
+};
+
 /** A day as it is written on a book: 12 Dec, 20 Jan. */
 export const shortDay = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 

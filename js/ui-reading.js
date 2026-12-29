@@ -11,7 +11,7 @@ import { ICON } from './icons.js';
 import { $, esc } from './ui-common.js';
 import { coverPic } from './ui-pictures.js';
 import { status as statusOf } from './arrange.js';
-import { goal, setGoal, spoken, streak, week, progressOf, weekday } from './reading.js';
+import { dayKey, goal, setGoal, spoken, streak, week, progressOf, weekday } from './reading.js';
 import { readExport, planImport } from './goodreads.js';
 import * as store from './store.js';
 
@@ -208,6 +208,12 @@ export class ReadingUI {
     const book = books[0] || null;
     const bp = book ? progressOf(book) : null;
     const done = weekNow.finished.length;
+    if (!Number.isFinite(this.calY)) {
+      const now = new Date();
+      this.calY = now.getFullYear();
+      this.calM = now.getMonth();
+    }
+    const monthHtml = await monthView(app, this.calY, this.calM);
     const body = this.openPanel(
       'reading',
       '',
@@ -224,6 +230,10 @@ export class ReadingUI {
            <p class="rd-line"><b>${weekNow.read}</b> ${weekNow.read === 1 ? 'day' : 'days'} read<span class="rd-dot">·</span><b>${spoken(weekNow.ms)}</b> in all<span class="rd-dot">·</span><b>${done}</b> finished</p>
            <div class="rd-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
            <section class="rd-day" hidden></section>
+         </section>
+         <section class="rd-sec rd-month">
+           <p class="rd-k">The month</p>
+           <div class="rd-month-in">${monthHtml}</div>
          </section>
          <section class="rd-sec rd-run">
            <p class="rd-k">The run</p>
@@ -291,6 +301,18 @@ export class ReadingUI {
       if (e.target.closest('[data-act="import"]')) return this.importGoodreads();
       // a candle opens its day; the arrows walk to the day before and after it
       const lit = e.target.closest('[data-day]');
+      // the month turns: a month at a time, both ways
+      const mstep = e.target.closest('[data-month-step]');
+      if (mstep) {
+        const d = new Date(this.calY, this.calM + +mstep.dataset.monthStep, 1);
+        this.calY = d.getFullYear();
+        this.calM = d.getMonth();
+        const box = body.querySelector('.rd-month-in');
+        monthView(app, this.calY, this.calM).then((html) => {
+          box.innerHTML = html;
+        });
+        return;
+      }
       const step2 = e.target.closest('[data-day-step]');
       if (lit || step2) {
         const box = body.querySelector('.rd-day');
@@ -302,6 +324,7 @@ export class ReadingUI {
         box.hidden = false;
         dayView(app, date).then((html) => {
           box.innerHTML = html;
+          box.scrollIntoView({ block: 'nearest' });
         });
         return;
       }
@@ -447,6 +470,89 @@ function candle(day, today) {
     </svg>
     <span class="ms-day">${when.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
   </button>`;
+}
+
+/**
+ * A month of reading, as a page of a ledger: every day of the month in a ruled grid, each with its own mark and the
+ * minutes read on it, and beneath the grid the days written out in full, each with the book or the two or three books
+ * she read in it that day. The month turns a month at a time, and never past today.
+ */
+async function monthView(app, y, m) {
+  const first = new Date(y, m, 1);
+  const last = new Date(y, m + 1, 0);
+  const mm = String(m + 1).padStart(2, '0');
+  const prefix = `${y}-${mm}-`;
+  const today = dayKey();
+  const thisMonth = today.slice(0, 7) === `${y}-${mm}`;
+  let rows = [];
+  try {
+    rows = await store.daysSince(`${prefix}01`);
+  } catch {
+    rows = [];
+  }
+  const byDate = new Map(rows.filter((r) => r.date && r.date.startsWith(prefix)).map((r) => [r.date, r]));
+  const name = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const letters = Array.from({ length: 7 }, (_, i) =>
+    new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: 'narrow' }),
+  );
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push('<span class="rd-cell blank" aria-hidden="true"></span>');
+  let readDays = 0;
+  let totalMs = 0;
+  const written = [];
+  for (let d = 1; d <= last.getDate(); d++) {
+    const date = `${prefix}${String(d).padStart(2, '0')}`;
+    const rec = byDate.get(date);
+    const ms = (rec && rec.ms) || 0;
+    const mins = Math.round(ms / 60000);
+    const read = ms >= 60000; // a day counts as read after a minute of it, as the run counts it
+    const books = Object.entries((rec && rec.books) || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, spent]) => ({ meta: app.metas.find((x) => x.id === id), ms: spent }));
+    if (read) {
+      readDays++;
+      totalMs += ms;
+      written.push({ d, books });
+    }
+    const said = read ? `${mins} ${mins === 1 ? 'minute' : 'minutes'}` : 'nothing read';
+    cells.push(`<button type="button" class="rd-cell${read ? ' read' : ''}${date === today ? ' today' : ''}" data-day="${date}" aria-label="${d} ${esc(name.split(' ')[0])}, ${said}">
+      <span class="rd-cell-n">${d}</span>
+      <span class="rd-cell-m">${read ? `<i aria-hidden="true"></i>${mins}` : ''}</span>
+    </button>`);
+  }
+  // the grid is ruled to its last row, as a ledger page is: the days the month does not have are ruled too
+  const filled = first.getDay() + last.getDate();
+  for (let i = filled % 7; i && i < 7; i++) cells.push('<span class="rd-cell blank" aria-hidden="true"></span>');
+  const list = written.length
+    ? written
+        .map((w) => {
+          const what = w.books.length
+            ? w.books
+                .map(
+                  (b) =>
+                    `<b>${esc(b.meta ? b.meta.title : 'A book no longer here')}</b><i>${spoken(b.ms)}</i>`,
+                )
+                .join('<span class="rd-dot">·</span>')
+            : '<i>read, no book named</i>';
+          return `<p class="rd-month-day"><span class="rd-month-n">${w.d}</span><span class="rd-month-what">${what}</span></p>`;
+        })
+        .join('')
+    : '';
+  return `<div class="rd-month-head">
+      <button type="button" class="rd-step" data-month-step="-1" aria-label="The month before">‹</button>
+      <p class="rd-month-when">${esc(name)}</p>
+      <button type="button" class="rd-step" data-month-step="1" aria-label="The month after"${thisMonth ? ' disabled' : ''}>›</button>
+    </div>
+    <div class="rd-month-grid" role="group" aria-label="${esc(name)}">
+      ${letters.map((l) => `<span class="rd-letter" aria-hidden="true">${esc(l)}</span>`).join('')}
+      ${cells.join('')}
+    </div>
+    ${
+      written.length
+        ? `<p class="rd-line rd-month-sum"><b>${readDays}</b> ${readDays === 1 ? 'day' : 'days'} read<span class="rd-dot">·</span><b>${spoken(totalMs)}</b> in all</p>
+           <div class="rd-month-days">${list}</div>`
+        : `<p class="rd-quiet">No day of this month has reading on it yet.</p>`
+    }`;
 }
 
 /** One day, opened: how long she read, in which books, and the way to the day before and after. */

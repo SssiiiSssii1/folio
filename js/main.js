@@ -1625,6 +1625,8 @@ class App {
       return;
     }
     if (this.reader.isOpen) {
+      // (a touch on the page is reading; a touch that only shut a panel or a popover is not)
+      if (!beside && !shut) this.reading.touch();
       this.reader.pointerDown(e);
       if (beside && this.reader.gesture) this.reader.gesture.quiet = true;
       return;

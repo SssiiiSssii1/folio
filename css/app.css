@@ -3099,6 +3099,15 @@ html.spot-picking #stage canvas {
   margin: -2px 0 8px;
   padding-left: 2px;
   flex-wrap: wrap;
+  /* (its own line, always: the two ways of reading a book sit under the book, never beside it) */
+  flex: 1 0 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.found .rows li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 .fmts:empty {
   display: none;

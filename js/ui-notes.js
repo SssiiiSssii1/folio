@@ -78,7 +78,7 @@ export class NotesUI {
         <div class="note-margin">
           <label class="margin-pick"><input type="checkbox" id="note-hand"><span>Write it on the page, in a hand</span></label>
           <div class="margin-where" id="note-where" role="group" aria-label="Where it goes" hidden>
-            <button type="button" data-where="free">Beside the line</button><button type="button" data-where="right">Right margin</button><button type="button" data-where="left">Left margin</button>
+            <button type="button" data-where="tap">Where I tap</button><button type="button" data-where="free">Above the word I pick</button><button type="button" data-where="right">Right margin</button><button type="button" data-where="left">Left margin</button>
           </div>
           <div class="margin-size" id="note-size" role="group" aria-label="How large" hidden>
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
@@ -132,7 +132,7 @@ export class NotesUI {
     const whereRow = $('note-where');
     if (handBox && sizeRow) {
       this.handSize = 's';
-      this.handWhere = 'free';
+      this.handWhere = 'tap';
       handBox.addEventListener('change', () => {
         sizeRow.hidden = !handBox.checked;
         whereRow.hidden = !handBox.checked;
@@ -145,7 +145,7 @@ export class NotesUI {
         this.handWhere = b.dataset.where;
         for (const x of whereRow.querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x === b));
         // (a spot on the page: the sheet stands aside, and her next tap on the page is where the writing starts)
-        if (this.handWhere === 'free') this.pickSpot();
+        if (this.handWhere === 'free' || this.handWhere === 'tap') this.pickSpot();
       });
       const inkRow = $('note-ink');
       if (inkRow) {
@@ -455,7 +455,8 @@ export class NotesUI {
     this.spotFor = { ...d, text: $('note-text').value, handC: this.handC || d.handC, handPointer: this.handPointer };
     this.noteSheet.hidden = true;
     this.selStart = null;
-    this.toast('Tap the first word, then the last word, of what the note is about', 4200);
+    document.documentElement.classList.add('spot-picking');
+    this.toast(this.handWhere === 'free' ? 'Tap the word the note is about' : 'Tap the page where the note should go', 4200);
     this.app.reader.spotPicking = true;
     // (the page's words are read only when something asks: ask now, so the spot can be fitted round them the moment she taps)
     if (this.app.reader.text && this.app.reader.text.words) this.app.reader.text.words(d.page);
@@ -470,22 +471,27 @@ export class NotesUI {
       this.toast('Tap on the page itself', 2200);
       return true;
     }
-    // The words under her finger, so the note is attached to exactly what she pointed at: the first tap marks the start of
-    // the passage, the second its end, and one word tapped twice is that word. Any length works — a word, a phrase, a
-    // whole line — because what is kept is the range of letters, not a rectangle.
-    const page = this.selStart && this.selStart.page ? this.selStart.page : hit.page;
+    // One tap. In "where I tap" the note goes exactly there; in "above the word I pick" the word under her finger is the
+    // anchor and the writing stands in the whitespace over that word's line. There is no first-word/last-word step.
+    if (this.handWhere !== 'free') {
+      const note = { ...this.spotFor, page: hit.page, hand: true, handWhere: 'tap', handU: hit.u, handV: hit.v,
+        handC: this.handC || this.spotFor.handC };
+      delete note.handSel;
+      delete note.handRef;
+      delete note.handPointer;
+      this.spotFor = null;
+      r.spotPicking = false;
+      document.documentElement.classList.remove('spot-picking');
+      this.openNote(note);
+      return true;
+    }
+    const page = hit.page;
     const t = r.text && r.text.words ? r.text.words(page) : null;
     const at = t ? letterAt(t, hit.u, hit.v, 1.2) : null;
-    let word = at ? wordAt(t, at.i) || [at.i, at.i + 1] : null;
-    if (!word && this.selStart) word = [this.selStart.a, this.selStart.b]; // (a tap on bare paper: the word she began with)
+    const word = at ? wordAt(t, at.i) || [at.i, at.i + 1] : null;
     if (word) {
-      if (!this.selStart || this.selStart.page !== page) {
-        this.selStart = { page, a: word[0], b: word[1], u: hit.u, v: hit.v };
-        this.toast('Now tap the last word of the passage, or the same word again', 4000);
-        return true;
-      }
-      const a = Math.min(this.selStart.a, word[0]);
-      const b = Math.max(this.selStart.b, word[1]);
+      const a = word[0];
+      const b = word[1];
       const bs = boxes(t, a, b);
       this.selStart = null;
       if (bs.length) {
@@ -502,6 +508,7 @@ export class NotesUI {
           handSel: { from: a, to: b, box, quote }, handLines: lines };
         this.spotFor = null;
         r.spotPicking = false;
+        document.documentElement.classList.remove('spot-picking');
         this.openNote(note);
         return true;
       }
@@ -540,7 +547,7 @@ export class NotesUI {
       hand: !!draft.hand,
       handSize: draft.handSize || 's',
       handC: draft.handC,
-      handWhere: draft.handWhere || 'free',
+      handWhere: draft.handWhere || 'tap',
       handU: draft.handU,
       handV: draft.handV,
       handSel: draft.handSel,
@@ -579,7 +586,7 @@ export class NotesUI {
       $('note-size').hidden = !d.hand;
       $('note-where').hidden = !d.hand;
       this.handSize = d.handSize || 's';
-      this.handWhere = d.handWhere || 'free';
+      this.handWhere = d.handWhere || 'tap';
       this.handC = d.handC ? d.handC.slice() : this.handC || null;
       this.handPointer = d.id ? (d.handWhere === 'free' ? !!d.handPointer : null) : this.handPointer == null ? null : !!this.handPointer;
       if ($('note-ink')) {
@@ -601,6 +608,7 @@ export class NotesUI {
     this.editing = null;
     this.spotFor = null;
     if (this.app.reader) this.app.reader.spotPicking = false;
+    document.documentElement.classList.remove('spot-picking');
     if (this.noteSheet) this.noteSheet.hidden = true;
   }
 
@@ -685,7 +693,16 @@ export class NotesUI {
       note.handSize = this.handSize || note.handSize || 'm';
       note.handC = (this.handC || note.handC || inkSettings.penColor().rgb).slice();
       note.handWhere = this.handWhere || note.handWhere || 'right';
-      if (note.handWhere === 'free') {
+      if (note.handWhere === 'tap') {
+        // exactly where she tapped, kept as a fraction of the page, so it stays on the same words as she scrolls, turns the
+        // page, or reads the same book on another screen; nothing moves it and nothing points from it
+        note.handU = note.handU == null ? 0.5 : note.handU;
+        note.handV = note.handV == null ? 0.5 : note.handV;
+        delete note.handRef;
+        delete note.handPointer;
+        delete note.handSel;
+        delete note.handLines;
+      } else if (note.handWhere === 'free') {
         // (a spot she tapped: kept on the page, and clear of the printed words when they are known)
         let t = r.text && r.text.words ? r.text.words(note.page) : null;
         if (!t && r.text && r.text.words) {

@@ -1,0 +1,102 @@
+# Builds Folio for Windows and Linux, and puts both files on a release.
+# Started by a tag (v1.0.0) or by hand with "Run workflow" and a version.
+name: Desktop
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build and release, such as 1.0.0'
+        type: string
+        required: true
+
+permissions:
+  contents: write # (the release is written with this repository's own token)
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: |
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          case "$V" in
+            ''|*[!0-9.]*) echo "Not a version: '$V'"; exit 1 ;;
+          esac
+          echo "Building $V"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.name }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest }
+          - { name: linux, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Build
+        run: npx electron-builder --publish never "-c.extraMetadata.version=$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: folio-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/Folio-*.exe
+            desktop/dist/Folio-*.AppImage
+            desktop/dist/Folio-*.deb
+
+  release:
+    name: Release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Show the files
+        run: ls -l assets
+      - name: Put them on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cat > /tmp/notes.md <<'NOTES'
+          Folio __VERSION__
+
+          **Windows**: `Folio-__VERSION__-windows-x64.exe` is the installer. It is not code-signed, so Windows shows a SmartScreen warning the first time it runs: choose "More info", then "Run anyway".
+
+          **Linux**: `Folio-__VERSION__-linux-x86_64.AppImage` runs without installing (make it executable, then run it). `Folio-__VERSION__-linux-amd64.deb` installs with your package manager.
+
+          The app is local-first: books, marks and notes are kept on the device, not on a server.
+          NOTES
+          sed -i "s/__VERSION__/$VERSION/g" /tmp/notes.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" assets/* --clobber
+          else
+            gh release create "v$VERSION" --title "Folio $VERSION" --notes-file /tmp/notes.md assets/*
+          fi
+          gh release view "v$VERSION" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'

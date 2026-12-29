@@ -3429,3 +3429,361 @@ body[data-mode='reading'] #ledge {
   text-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.35);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------------------------------------------------------------- the reading page, as a page of a manuscript
+   An aged sheet with a lapis and gold frame, a mihrab arch holding the title, and the week as seven candles on a
+   shelf. The illumination stays at the edges: the figures are set plainly in the app's own ink, in Amiri (bundled,
+   so it works with no connection), and the gold that is only ornament is not used for anything that must be read. */
+@font-face {
+  font-family: 'Amiri';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/amiri-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Amiri';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/amiri-arabic.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Amiri';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/amiri-latin-bold.woff2') format('woff2');
+  unicode-range: U+0000-00FF;
+}
+
+#panel[data-manuscript] {
+  width: min(392px, calc(100vw - 16px));
+  background: none;
+  box-shadow: none;
+}
+#panel[data-manuscript] .panel-head {
+  display: none;
+}
+#panel[data-manuscript] .panel-head h2 {
+  display: none;
+}
+#panel[data-manuscript] .panel-body {
+  padding: 0;
+}
+.ms-body {
+  padding: 0 !important;
+}
+.ms {
+  --parch: #f2e7d0;
+  --ink: #2b2118;
+  --lapis: #1f3a68;
+  --gold: #a8823c; /* ornament only: 2.9:1, never used for text */
+  --gold-ink: #7a5c22; /* 5.06:1 on the sheet */
+  --vermilion: #9c2a1e; /* 6.19:1 on the sheet */
+  min-height: 100%;
+  padding: 0 0 18px;
+}
+.ms-sheet {
+  position: relative;
+  margin: 0;
+  padding: 10px;
+  border-radius: 3px;
+  color: var(--ink);
+  font-family: 'Amiri', 'Folio Serif', Georgia, serif;
+  background:
+    radial-gradient(90% 60% at 20% 0%, rgba(255, 252, 240, 0.85), rgba(255, 252, 240, 0) 70%),
+    radial-gradient(70% 50% at 85% 100%, rgba(120, 92, 52, 0.1), rgba(120, 92, 52, 0) 70%),
+    var(--parch);
+  box-shadow: inset 0 0 0 1px rgba(90, 68, 36, 0.16), inset 0 0 46px rgba(120, 92, 52, 0.16), 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+.ms-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--ink) 52%, transparent);
+  background: radial-gradient(closest-side, var(--parch) 60%, transparent 78%);
+}
+.ms-x:active {
+  color: var(--ink);
+}
+/* the frame: lapis outside, gold within, and a rule of gold between them */
+.ms-frame {
+  position: relative;
+  padding: 14px 14px 16px;
+  border: 2.5px solid var(--lapis);
+  outline: 1px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+.ms-arch {
+  position: relative;
+  width: min(224px, 82%);
+  margin: 6px auto 2px;
+  aspect-ratio: 200 / 114;
+}
+.ms-arch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.ms-arch h1 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56%;
+  margin: 0;
+  text-align: center;
+  font: 400 22px/1.1 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--vermilion);
+  letter-spacing: 0.01em;
+}
+.ms-k {
+  margin: 0 0 2px;
+  font: 400 12.5px/1.3 'Amiri', serif;
+  font-variant: small-caps;
+  letter-spacing: 0.09em;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+.ms-streak {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 2px;
+}
+.ms-streak b {
+  font: 700 52px/0.9 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--vermilion);
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.02em;
+}
+.ms-streak span {
+  display: block;
+  font: 400 17px/1.15 'Amiri', serif;
+  color: var(--ink);
+}
+.ms-streak em {
+  display: block;
+  margin-top: 3px;
+  font: 400 12.5px/1 'Amiri', serif;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+.ms-candle.today::after {
+  content: '';
+  display: block;
+  width: 58%;
+  height: 2px;
+  margin: 4px auto 0;
+  background: var(--gold-ink);
+  opacity: 0.8;
+}
+.ms-big {
+  margin: 0;
+  font: 400 27px/1.15 'Amiri', 'Folio Serif', Georgia, serif;
+  color: var(--ink);
+  font-variant-numeric: lining-nums;
+}
+.ms-of {
+  font-size: 13.5px;
+  margin-left: 7px;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.ms-rule {
+  height: 1.5px;
+  margin: 8px 0 0;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  overflow: hidden;
+}
+.ms-rule i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-ink), var(--gold));
+  transition: width 0.4s ease;
+}
+.ms-run,
+.ms-week,
+.ms-today,
+.ms-aim,
+.ms-book,
+.ms-goodreads {
+  padding: 9px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+}
+.ms-goodreads {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+/* the week, as candles on a shelf */
+.ms-candles {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  align-items: end;
+  margin: 2px 0 8px;
+}
+.ms-candle {
+  position: relative;
+  text-align: center;
+  opacity: 0.58;
+  transition: opacity 0.3s ease;
+}
+.ms-candle.lit {
+  opacity: 1;
+}
+.ms-candle svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: -4px;
+}
+.ms-candle .ms-day {
+  display: block;
+  margin-top: 1px;
+  font: 400 10.5px/1 'Amiri', serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+.ms-candle.today .ms-day {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+/* a lit candle breathes; a cold one is still */
+.ms-flame {
+  transform-origin: 20px 20px;
+  animation: ms-flicker 2.4s ease-in-out infinite alternate;
+}
+.ms-glow {
+  animation: ms-breathe 3.1s ease-in-out infinite alternate;
+  transform-origin: 20px 15px;
+  filter: blur(2.5px);
+}
+@keyframes ms-flicker {
+  from {
+    transform: scale(1, 1) rotate(-1.2deg);
+    opacity: 0.94;
+  }
+  to {
+    transform: scale(0.96, 1.06) rotate(1.4deg);
+    opacity: 1;
+  }
+}
+@keyframes ms-breathe {
+  from {
+    opacity: 0.62;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-flame,
+  .ms-glow {
+    animation: none;
+  }
+  .ms-rule i {
+    transition: none;
+  }
+}
+.ms-tally {
+  margin: 0;
+  font: 400 14px/1.4 'Amiri', serif;
+  color: color-mix(in srgb, var(--ink) 86%, transparent);
+}
+.ms-tally b {
+  font-weight: 700;
+  font-size: 16px;
+}
+.ms-dot {
+  margin: 0 6px;
+  opacity: 0.5;
+}
+/* the aim: hours and minutes she sets herself, with the usual ones beside */
+.ms-set {
+  margin: 2px 0 8px;
+}
+.ms-hm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 14px/1 'Amiri', serif;
+}
+.ms-hm input {
+  width: 44px;
+  height: 44px;
+  padding: 0 4px;
+  text-align: center;
+  font: 400 19px/1 'Amiri', serif;
+  color: var(--ink);
+  background: color-mix(in srgb, #fff 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 2px;
+  font-variant-numeric: lining-nums;
+}
+.ms-hm i {
+  font-style: normal;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+.ms-picks {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ms-picks button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 2px;
+  font: 400 14px/1 'Amiri', serif;
+  color: color-mix(in srgb, var(--ink) 84%, transparent);
+}
+.ms-picks button[aria-pressed='true'] {
+  color: #fdf8ec;
+  background: var(--lapis);
+  border-color: var(--lapis);
+}
+.ms-book-t {
+  margin: 2px 0 0;
+  font: 400 19px/1.2 'Amiri', serif;
+}
+.ms-book-a,
+.ms-book-p {
+  margin: 2px 0 0;
+  font: 400 13.5px/1.4 'Amiri', serif;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+.ms-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--lapis);
+  border-radius: 2px;
+  font: 400 16px/1.2 'Amiri', serif;
+  color: #fdf8ec;
+  background: var(--lapis);
+}
+.ms-btn:active {
+  background: color-mix(in srgb, var(--lapis) 84%, #000);
+}
+.ms-note,
+.ms-brought {
+  margin: 8px 0 0;
+  font: 400 12.5px/1.45 'Amiri', serif;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.ms-brought {
+  color: var(--vermilion);
+}

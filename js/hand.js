@@ -410,7 +410,7 @@ export function drawHand(ctx, s, W, H) {
   // A selection: the words themselves are the anchor, so both the place beside them and the arrow back to them are worked
   // out from the box she selected, every time it is drawn. A resize, a different page shape or a note she moved all come
   // out right for the same reason, and the picture and the PDF draw through here too.
-  if (s.sel) drawSelectionLink(ctx, s, { u, v, across: p.across, along: p.along }, W, H, em, r);
+  if (s.sel || s.arrow) drawSelectionLink(ctx, s, { u, v, across: p.across, along: p.along }, W, H, em, r);
   ctx.restore();
 }
 
@@ -434,6 +434,7 @@ export function handStroke(note) {
     note: note.id || '',
     pts: [u, v],
     sel: note.handSel && note.handSel.box && note.handSel.box.x1 > note.handSel.box.x0 ? note.handSel.box : null,
+    arrow: note.handArrow && note.handArrow.box && note.handArrow.box.x1 > note.handArrow.box.x0 ? note.handArrow.box : null,
     lines: note.handLines && note.handLines.length ? note.handLines : null,
     pointer: !!note.handPointer,
     ref: note.handPointer && note.handRef && note.handRef.u != null ? { u: note.handRef.u, v: note.handRef.v } : null,
@@ -644,77 +645,90 @@ export function placeForSelection(sel, p, lines) {
  * pen and lands just outside the selection instead of on it.
  */
 function drawSelectionLink(ctx, s, box, W, H, em, r) {
-  const sel = s.sel;
-  if (!sel) return;
-  const clamp = (x) => Math.min(Math.max(x, 0.005), 0.995);
-  const x0 = clamp(sel.x0) * W;
-  const x1 = clamp(sel.x1) * W;
-  const y0 = clamp(sel.y0) * H;
-  const y1 = clamp(sel.y1) * H;
+  const target = s.arrow || s.sel;
+  if (!target) return;
+  const clamp = (x) => Math.min(Math.max(x, 0.004), 0.996);
+  const tx0 = clamp(target.x0) * W;
+  const tx1 = clamp(target.x1) * W;
+  const ty0 = clamp(target.y0) * H;
+  const ty1 = clamp(target.y1) * H;
   const wx = box.u * W;
   const wy = box.v * H;
   const ww = box.across * W;
   const wh = box.along * H;
-  const rightOf = wx >= x1;
-  const leftOf = wx + ww <= x0;
-  const below = wy >= y1;
-  const above = wy + wh <= y0;
-  const tx = rightOf ? x1 : leftOf ? x0 : Math.min(Math.max(wx + ww / 2, x0), x1);
-  const ty = below ? y1 : above ? y0 : Math.min(Math.max(wy + wh / 2, y0), y1);
-  const sx = rightOf ? wx : leftOf ? wx + ww : Math.min(Math.max(tx, wx), wx + ww);
-  const sy = below ? wy : above ? wy + wh : Math.min(Math.max(ty, wy), wy + wh);
-  const dx = tx - sx;
-  const dy = ty - sy;
-  const len = Math.hypot(dx, dy);
-  const gap = em * 0.3;
+  // the tip: on the word itself, just outside the ink, on the side the note is
+  const rightOf = wx >= tx1;
+  const leftOf = wx + ww <= tx0;
+  const below = wy >= ty1;
+  const above = wy + wh <= ty0;
+  const tipX = rightOf ? tx1 + em * 0.12 : leftOf ? tx0 - em * 0.12 : Math.min(Math.max(wx + ww / 2, tx0), tx1);
+  const tipY = below ? ty1 + em * 0.12 : above ? ty0 - em * 0.12 : Math.min(Math.max(wy + wh / 2, ty0), ty1);
+  const sx = rightOf ? wx : leftOf ? wx + ww : Math.min(Math.max(tipX, wx), wx + ww);
+  const sy = below ? wy : above ? wy + wh : Math.min(Math.max(tipY, wy), wy + wh);
+  // the path stays in whitespace: a straight line if nothing printed is in the way, otherwise out to the nearest clear
+  // corridor (beside the text block, or above or below it) and along it to the row of the words, then in to the tip
+  const boxes = (s.lines || []).filter((l) => l && l.x0 != null && !(l.x0 === target.x0 && l.y0 === target.y0));
+  const hits = (ax, ay, bx, by) => {
+    const lo = { x: Math.min(ax, bx), y: Math.min(ay, by) };
+    const hi = { x: Math.max(ax, bx), y: Math.max(ay, by) };
+    return boxes.some((b) => lo.x < b.x1 * W && hi.x > b.x0 * W && lo.y < b.y1 * H && hi.y > b.y0 * H);
+  };
+  const clearSeg = (p0, p1) => !hits(p0[0], p0[1], p1[0], p1[1]);
+  let pts = [[sx, sy], [tipX, tipY]];
+  if (boxes.length && !clearSeg(pts[0], pts[1])) {
+    const bx0 = Math.min(...boxes.map((b) => b.x0)) * W;
+    const bx1 = Math.max(...boxes.map((b) => b.x1)) * W;
+    const by0 = Math.min(...boxes.map((b) => b.y0)) * H;
+    const by1 = Math.max(...boxes.map((b) => b.y1)) * H;
+    const gap = em * 0.5;
+    const corridors = [
+      [bx1 + gap, 'x'],
+      [bx0 - gap, 'x'],
+      [by0 - gap, 'y'],
+      [by1 + gap, 'y'],
+    ];
+    for (const [at, axis] of corridors) {
+      const c1 = axis === 'x' ? [at, sy] : [sx, at];
+      const c2 = axis === 'x' ? [at, tipY] : [tipX, at];
+      const path = [[sx, sy], c1, c2, [tipX, tipY]];
+      let ok = true;
+      for (let i = 1; i < path.length && ok; i++) ok = clearSeg(path[i - 1], path[i]);
+      if (ok) {
+        pts = path;
+        break;
+      }
+    }
+  }
   ctx.save();
   ctx.strokeStyle = `rgb(${(s.c || [30, 28, 52]).join(',')})`;
-  ctx.lineWidth = Math.max(1, em * 0.085);
+  ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.85;
+  ctx.lineWidth = Math.max(1.1, em * 0.1);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (len < em * 6) {
-    const nx = len ? dx / len : 1;
-    const ny = len ? dy / len : 0;
-    const run = Math.min(len - gap, em * 2.2);
-    if (run > 0) {
-      const ux = tx - nx * gap - nx * run;
-      const uy = ty - ny * gap - ny * run;
-      const bw = (r() - 0.5) * em * 0.25;
-      ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.85;
-      ctx.beginPath();
-      ctx.moveTo(ux, uy);
-      ctx.quadraticCurveTo((ux + tx) / 2 - ny * bw, (uy + ty) / 2 + nx * bw, tx - nx * gap, ty - ny * gap);
-      ctx.stroke();
-    }
-    ctx.restore();
-    return;
-  }
-  const nx = dx / len;
-  const ny = dy / len;
-  const ex = tx - nx * gap;
-  const ey = ty - ny * gap;
-  const sx2 = sx + nx * gap * 0.6;
-  const sy2 = sy + ny * gap * 0.6;
-  const bow = (r() - 0.5) * Math.min(len * 0.3, em * 4);
-  const mx = (sx2 + ex) / 2 - ny * bow;
-  const my = (sy2 + ey) / 2 + nx * bow;
-  ctx.globalAlpha = (s.a == null ? 0.93 : s.a) * 0.82;
+  // a hand's line is not straight: each stretch bows a little, always the same way for the same note
+  const bow = (r() - 0.5) * em * 0.5;
   ctx.beginPath();
-  ctx.moveTo(sx2, sy2);
-  const steps = 22;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const qx = (1 - t) * (1 - t) * sx2 + 2 * (1 - t) * t * mx + t * t * ex;
-    const qy = (1 - t) * (1 - t) * sy2 + 2 * (1 - t) * t * my + t * t * ey;
-    ctx.lineTo(qx + (r() - 0.5) * em * 0.05, qy + (r() - 0.5) * em * 0.05);
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 1) continue;
+    const nx = -(by - ay) / len;
+    const ny = (bx - ax) / len;
+    const mx = (ax + bx) / 2 + nx * bow * Math.min(1, len / (em * 6));
+    const my = (ay + by) / 2 + ny * bow * Math.min(1, len / (em * 6));
+    ctx.quadraticCurveTo(mx + (r() - 0.5) * em * 0.06, my + (r() - 0.5) * em * 0.06, bx, by);
   }
   ctx.stroke();
-  const head = em * 0.95;
-  const ang = Math.atan2(ey - my, ex - mx);
-  for (const [spread, size] of [[0.45, 1], [-0.45, 0.85]]) {
+  // the head: two strokes off the tip, along the direction the line arrives from, so it reads as an arrow
+  const [px, py] = pts[pts.length - 2];
+  const ang = Math.atan2(tipY - py, tipX - px);
+  const head = em * 1.15;
+  for (const [spread, size] of [[0.42, 1], [-0.42, 0.86]]) {
     ctx.beginPath();
-    ctx.moveTo(ex, ey);
-    ctx.lineTo(ex - Math.cos(ang + spread) * head * size, ey - Math.sin(ang + spread) * head * size);
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - Math.cos(ang + spread) * head * size, tipY - Math.sin(ang + spread) * head * size);
     ctx.stroke();
   }
   ctx.restore();

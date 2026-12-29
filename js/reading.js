@@ -183,8 +183,36 @@ export class Clock {
       this.dirty = true;
       const id = this.app.reader.meta.id;
       this.books[id] = (this.books[id] || 0) + dt;
+      this.dateTheBook(this.app.reader.meta);
     }
     if (this.dirty && now - (this.savedAt || 0) > SAVE_EVERY) this.flush();
+  }
+
+  /**
+   * The days a book has: the day she began it, and the day she came to its end. Both are written on the book the first
+   * time each is true, and neither is written twice, so the dates are hers to change afterwards and stay changed.
+   */
+  dateTheBook(meta) {
+    if (!meta || !meta.id) return;
+    const app = this.app;
+    const now = Date.now();
+    let wrote = false;
+    if (!meta.startedAt) {
+      meta.startedAt = meta.openedAt || now;
+      wrote = true;
+    }
+    const pages = meta.pages || 0;
+    if (!meta.finishedAt && pages > 1 && readTo(meta) >= pages - 1) {
+      meta.finishedAt = now;
+      wrote = true;
+    }
+    if (!wrote) return;
+    Promise.resolve(app.updateMeta(meta))
+      .then(() => {
+        app.invalidate && app.invalidate();
+        app.ui && app.ui.readingChanged && app.ui.readingChanged();
+      })
+      .catch(() => {});
   }
 
   /** What has been read goes into the store (at once, when the app is being put away). */
@@ -204,6 +232,21 @@ export class Clock {
   get todayMs() {
     return (this.had || 0) + this.ms;
   }
+}
+
+/** A day as it is written on a book: 12 Dec, 20 Jan. */
+export const shortDay = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/**
+ * The days a book has, in one line, the same words wherever the book is named: "Started 12 Dec · finish by 20 Jan"
+ * while it is being read, and "Finished 20 Jan" once she has come to its end.
+ */
+export function dateLine(meta) {
+  if (!meta) return '';
+  if (meta.finishedAt) return `Finished ${shortDay(meta.finishedAt)}`;
+  const began = meta.startedAt || meta.openedAt;
+  if (!began) return '';
+  return `Started ${shortDay(began)}${meta.dueAt ? ` · finish by ${shortDay(meta.dueAt)}` : ''}`;
 }
 
 /** A length of time as a reader says it: 8 min, 1 h 12 min. */

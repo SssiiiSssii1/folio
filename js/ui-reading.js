@@ -291,6 +291,7 @@ export class ReadingUI {
            <p class="rd-k">This week</p>
            <p class="rd-line"><b>${weekNow.read}</b> ${weekNow.read === 1 ? 'day' : 'days'} read<span class="rd-dot">·</span><b>${spoken(weekNow.ms)}</b> in all<span class="rd-dot">·</span><b>${done}</b> finished</p>
            <div class="rd-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
+           <section class="rd-day" hidden></section>
          </section>
          <section class="rd-sec rd-run">
            <p class="rd-k">The run</p>
@@ -356,6 +357,22 @@ export class ReadingUI {
       if (pick) return put(+pick.dataset.goal);
       if (e.target.closest('[data-act="close"]')) return this.closePanel();
       if (e.target.closest('[data-act="import"]')) return this.importGoodreads();
+      // a candle opens its day; the arrows walk to the day before and after it
+      const lit = e.target.closest('[data-day]');
+      const step2 = e.target.closest('[data-day-step]');
+      if (lit || step2) {
+        const box = body.querySelector('.rd-day');
+        const from = lit ? lit.dataset.day : box.dataset.date;
+        const d = new Date(`${from}T12:00:00`);
+        d.setDate(d.getDate() + (step2 ? +step2.dataset.dayStep : 0));
+        const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        box.dataset.date = date;
+        box.hidden = false;
+        dayView(app, date).then((html) => {
+          box.innerHTML = html;
+        });
+        return;
+      }
       const open = e.target.closest('[data-id]');
       if (open) {
         this.closePanel();
@@ -452,7 +469,7 @@ function candle(day, today) {
   const name = when.toLocaleDateString(undefined, { weekday: 'long' });
   const said = `${name}, ${lit ? 'read' : 'not read'}${today ? ', today' : ''}`;
   const k = day.date;
-  return `<div class="ms-candle${lit ? ' lit' : ''}${today ? ' today' : ''}" role="img" aria-label="${said}">
+  return `<button type="button" class="ms-candle${lit ? ' lit' : ''}${today ? ' today' : ''}" data-day="${k}" aria-label="${said}, open the day">
     <svg viewBox="0 0 44 76" focusable="false" aria-hidden="true">
       <defs>
         <linearGradient id="wax${k}" x1="0" y1="0" x2="1" y2="0">
@@ -495,5 +512,33 @@ function candle(day, today) {
       ${lit ? `<path class="ms-flame" d="M22 5 C26.2 11.6 28.8 15.6 28.8 19.8 a6.8 6.8 0 0 1-13.6 0 C15.2 15.6 17.8 11.6 22 5 Z" fill="url(#flame${k})"/><path d="M22 13.4 C23.9 16.8 24.9 18.5 24.9 20.4 a2.9 2.9 0 0 1-5.8 0 c0-1.9 1-3.6 2.9-7 Z" fill="#fff9e2" opacity=".92"/>` : ''}
     </svg>
     <span class="ms-day">${when.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+  </button>`;
+}
+
+/** One day, opened: how long she read, in which books, and the way to the day before and after. */
+async function dayView(app, date) {
+  const rec = await store.getDay(date).catch(() => null);
+  const ms = (rec && rec.ms) || 0;
+  const ids = Object.entries((rec && rec.books) || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, spent]) => ({ meta: app.metas.find((m) => m.id === id), ms: spent }));
+  const when = new Date(`${date}T12:00:00`);
+  const long = when.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const books = ids.length
+    ? ids
+        .map(
+          (b) =>
+            `<p class="rd-day-book">${esc(b.meta ? b.meta.title : 'A book no longer here')}<span>${spoken(b.ms)}</span></p>`,
+        )
+        .join('')
+    : `<p class="rd-quiet">Nothing recorded in a book that day.</p>`;
+  return `<div class="rd-day-in">
+    <div class="rd-day-head">
+      <button type="button" class="rd-step" data-day-step="-1" aria-label="The day before">‹</button>
+      <p class="rd-day-when">${esc(long)}</p>
+      <button type="button" class="rd-step" data-day-step="1" aria-label="The day after">›</button>
+    </div>
+    <p class="rd-big">${spoken(ms)}</p>
+    ${books}
   </div>`;
 }

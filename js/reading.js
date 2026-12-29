@@ -13,6 +13,7 @@ import * as store from './store.js';
 import { readTo } from './leaves.js';
 
 const GOAL_KEY = 'folio.goal'; // minutes a day she means to read
+const LAST_READ_KEY = 'folio.lastRead'; // when a page was last read, for the kettle
 const GOAL_DEFAULT = 20;
 const MINUTE = 60000;
 const DAY_MS = 864e5;
@@ -180,6 +181,7 @@ export class Clock {
     if (!this.touched || now - this.touched > IDLE_MS) return; // (nothing turned, touched or marked: not reading)
     if (dt > 0 && dt < 5000) {
       this.ms += dt;
+      this.lastReadAt = now;
       this.dirty = true;
       const id = this.app.reader.meta.id;
       this.books[id] = (this.books[id] || 0) + dt;
@@ -219,6 +221,12 @@ export class Clock {
   flush(now = false) {
     if (!this.dirty && !now) return Promise.resolve();
     this.dirty = false;
+    // (the last time a page was really read: the teapot asks after it, and only that)
+    if (this.lastReadAt) {
+      try {
+        localStorage.setItem(LAST_READ_KEY, String(this.lastReadAt));
+      } catch {}
+    }
     this.savedAt = now ? 0 : Date.now();
     const rec = { date: this.day, ms: (this.had || 0) + this.ms, books: this.books };
     this.had = rec.ms;
@@ -284,6 +292,16 @@ export function spoken(ms) {
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+/** When a page was last read, in ms, or null if never on this device. */
+export function lastRead() {
+  try {
+    const n = parseInt(localStorage.getItem(LAST_READ_KEY), 10);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The day of the week, in a letter: M T W … */

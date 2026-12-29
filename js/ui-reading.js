@@ -13,6 +13,7 @@ import { coverPic } from './ui-pictures.js';
 import { status as statusOf } from './arrange.js';
 import { CUT_WORDS, cutOff, dateLine, dayKey, daysLeft, goal, setGoal, shortDay, spoken, streak, week, progressOf, weekday } from './reading.js';
 import { readExport, planImport } from './goodreads.js';
+import { pourIfDue } from './teapot.js';
 import * as store from './store.js';
 
 /** What the cat says when the run has broken. One place, so the words are easy to change. */
@@ -51,6 +52,8 @@ export class ReadingUI {
     this.mark = mark;
     // (the reader and the shelf are made after the interface: the slip waits for them)
     setTimeout(() => this.syncLedge(), 800);
+    // four hours since a page was read: the pot comes out, pours, and goes
+    setTimeout(() => pourIfDue(app), 2200);
   }
 
   /** Something was read, or a book moved: the slip says so. */
@@ -372,6 +375,11 @@ export class ReadingUI {
         const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         box.dataset.date = date;
         box.hidden = false;
+        // (the day she tapped wears the mark at once, before anything is read out of the store)
+        for (const c of body.querySelectorAll('.rd-cell.sel, .ms-candle.sel')) c.classList.remove('sel');
+        if (lit) lit.classList.add('sel');
+        const cell = body.querySelector(`.rd-cell[data-day="${date}"]`);
+        if (cell) cell.classList.add('sel');
         dayView(app, date).then((html) => {
           box.innerHTML = html;
           box.scrollIntoView({ block: 'nearest' });

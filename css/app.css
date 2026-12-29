@@ -4728,3 +4728,153 @@ body[data-mode='reading'] #ledge {
   font: italic 400 12.5px/1.3 'Folio Serif', Georgia, serif;
   color: rgba(138, 43, 43, 0.8);
 }
+
+/* ---- the kettle: four hours since a page, so a pot of tea is poured, once, and goes ---- */
+.kettle {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  z-index: 40;
+  width: 132px;
+  margin-left: -66px;
+  padding: 8px 10px 4px;
+  border: 1px solid rgba(36, 31, 28, 0.16);
+  border-radius: 3px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .28 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E") repeat,
+    linear-gradient(#fbf8f1, #f5efe1);
+  box-shadow: 0 6px 18px rgba(40, 30, 18, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: kettle-in 700ms ease-out 260ms forwards;
+}
+.kettle.going {
+  animation: kettle-out 1100ms ease-in forwards;
+}
+@keyframes kettle-in {
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes kettle-out {
+  to { opacity: 0; transform: translateY(6px); }
+}
+.kettle-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* the pot tips, holds while it pours, and comes back up */
+.kettle-pot {
+  transform-origin: 64px 74px;
+  animation: kettle-tip 5s ease-in-out 400ms both;
+}
+@keyframes kettle-tip {
+  0% { transform: rotate(0deg); }
+  14% { transform: rotate(-13deg); }
+  72% { transform: rotate(-13deg); }
+  92%, 100% { transform: rotate(0deg); }
+}
+/* the tea: a stream that draws itself, and a cup that fills */
+.kettle-stream {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: kettle-pour 5s ease-in-out 400ms both;
+}
+@keyframes kettle-pour {
+  0%, 16% { stroke-dashoffset: 40; opacity: 0; }
+  22% { stroke-dashoffset: 0; opacity: 1; }
+  70% { stroke-dashoffset: 0; opacity: 1; }
+  78%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.kettle-tea {
+  transform-origin: 118px 90px;
+  transform: scaleY(0);
+  animation: kettle-fill 5s ease-in-out 400ms both;
+}
+@keyframes kettle-fill {
+  0%, 22% { transform: scaleY(0); }
+  68% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+.kettle-steam {
+  opacity: 0;
+  animation: kettle-steam 5s ease-in-out 400ms both;
+}
+@keyframes kettle-steam {
+  0%, 60% { opacity: 0; }
+  74% { opacity: .8; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kettle-pot, .kettle-stream, .kettle-tea, .kettle-steam { animation-duration: 1ms; animation-delay: 0ms; }
+}
+
+/* ---- the reading sheet, read at a glance: no label a shade off the paper ---- */
+.rd .rd-head h1,
+.rd .rd-big,
+.rd .rd-day-when,
+.rd .rd-month-when,
+.rd .rd-day-book,
+.rd .rd-month-day,
+.rd .rd-book-t {
+  color: #241f1c;
+}
+.rd .rd-letter {
+  color: rgba(36, 31, 28, 0.72);
+}
+.rd .rd-cell {
+  color: rgba(36, 31, 28, 0.8);
+}
+.rd .rd-cell.read {
+  color: #241f1c;
+}
+.rd .rd-cell-m {
+  color: rgba(36, 31, 28, 0.78);
+}
+.rd .rd-cell.read .rd-cell-m i {
+  width: 5px;
+  height: 5px;
+  background: #8f1f1f;
+}
+.rd .rd-cell-m {
+  font-size: 10.5px;
+}
+/* the day she tapped: unmistakable, and it moves with the tap */
+.rd .rd-cell.sel {
+  background: #2b2118;
+  color: #fbf8f1;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px #8a6a2a;
+}
+.rd .rd-cell.sel .rd-cell-m {
+  color: #f3e6c8;
+}
+.rd .rd-cell.sel .rd-cell-m i {
+  background: #f0c37a;
+}
+.rd .rd-cell.today:not(.sel) {
+  background: rgba(168, 130, 60, 0.16);
+  box-shadow: inset 0 0 0 2px rgba(138, 106, 42, 0.7);
+}
+.rd .ms-candle.sel .ms-day {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+/* the arrows of the day view sit in a row of their own, never over the candles */
+.rd .rd-day {
+  margin-top: 16px;
+}
+.rd .rd-day-head .rd-step {
+  width: 30px;
+  height: 30px;
+}
+.rd .rd-candles {
+  padding-bottom: 6px;
+}
+/* the sheet ends cleanly, clear of the phone's own edge */
+.rd {
+  padding-bottom: 72px;
+}
+.panel-body {
+  padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+}

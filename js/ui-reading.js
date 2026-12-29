@@ -11,7 +11,7 @@ import { ICON } from './icons.js';
 import { $, esc } from './ui-common.js';
 import { coverPic } from './ui-pictures.js';
 import { status as statusOf } from './arrange.js';
-import { dateLine, dayKey, goal, setGoal, shortDay, spoken, streak, week, progressOf, weekday } from './reading.js';
+import { CUT_WORDS, cutOff, dateLine, dayKey, daysLeft, goal, setGoal, shortDay, spoken, streak, week, progressOf, weekday } from './reading.js';
 import { readExport, planImport } from './goodreads.js';
 import * as store from './store.js';
 
@@ -206,6 +206,7 @@ export class ReadingUI {
     const pct = want ? Math.min(100, Math.round((100 * todayMs) / (want * 60000))) : 0;
     const books = this.readingNow;
     const finished = app.metas.filter((m) => m.finishedAt).sort((a, b) => b.finishedAt - a.finishedAt);
+    const cut = app.metas.filter((m) => cutOff(m)).sort((a, b) => (a.openedAt || 0) - (b.openedAt || 0));
     const book = books[0] || null;
     const bp = book ? progressOf(book) : null;
     const done = weekNow.finished.length;
@@ -271,6 +272,21 @@ export class ReadingUI {
                : `<p class="rd-book-a">No book begun and left open.</p>`
            }
          </section>
+         ${
+           cut.length
+             ? `<section class="rd-sec rd-block">
+           <h3>${esc(CUT_WORDS.head)}</h3>
+           <p class="rd-block-sub">${esc(CUT_WORDS.sub)}</p>
+           <div class="rd-block-art">${block()}</div>
+           ${cut
+             .map((b) => {
+               const d = daysLeft(b) || 0;
+               return `<button type="button" class="rd-block-book" data-id="${esc(b.id)}"><b>${esc(b.title)}</b><span>${esc(CUT_WORDS.line(d))}</span></button>`;
+             })
+             .join('')}
+         </section>`
+             : ''
+         }
          ${
            finished.length
              ? `<section class="rd-sec rd-done">
@@ -369,6 +385,68 @@ export class ReadingUI {
       }
     });
   }
+}
+
+/**
+ * The block: a butcher's block with a cleaver in it, a rail above, and two books hung from it by their strings.
+ * Drawn in the app's ink, no blood, nothing grubby: the joke is in the hooks, not in the mess.
+ */
+function block() {
+  return `<svg class="rd-block-svg" viewBox="0 0 200 124" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="blkWood" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#d0a86f"/>
+        <stop offset=".55" stop-color="#b0854f"/>
+        <stop offset="1" stop-color="#8a6234"/>
+      </linearGradient>
+      <linearGradient id="blkSteel" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#ece8de"/>
+        <stop offset=".45" stop-color="#bcb6a9"/>
+        <stop offset="1" stop-color="#8d877c"/>
+      </linearGradient>
+    </defs>
+    <!-- the rail, and the two hooks on it -->
+    <path d="M16 10 H184" stroke="#5b4a35" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M16 10 v5 M184 10 v5" stroke="#5b4a35" stroke-width="1.2"/>
+    <g fill="none" stroke="#6b5940" stroke-width="1.6" stroke-linecap="round">
+      <path d="M46 10 v11 c0 5.5 -6.5 6.5 -6.5 1"/>
+      <path d="M154 10 v11 c0 5.5 -6.5 6.5 -6.5 1"/>
+    </g>
+    <!-- the books hung from them, upside down, the way meat hangs -->
+    <path d="M46 22 v9" stroke="#8a7a63" stroke-width="1"/>
+    <g transform="rotate(-7 46 40)">
+      <rect x="34" y="30" width="23" height="31" rx="1.6" fill="#6b4a7a" stroke="#3f2b49" stroke-width="1"/>
+      <path d="M34 34.5 h23 M34 56.5 h23" stroke="#e8dcc0" stroke-width=".9" opacity=".75"/>
+      <path d="M38.5 39 v13 M42.5 39 v13 M46.5 39 v13" stroke="#e8dcc0" stroke-width=".7" opacity=".45"/>
+    </g>
+    <path d="M154 22 v8" stroke="#8a7a63" stroke-width="1"/>
+    <g transform="rotate(6 154 39)">
+      <rect x="143" y="29" width="22" height="28" rx="1.6" fill="#2f4f5e" stroke="#1d333d" stroke-width="1"/>
+      <path d="M143 33.5 h22 M143 52.5 h22" stroke="#e8dcc0" stroke-width=".9" opacity=".7"/>
+      <path d="M147 38 v11 M151 38 v11" stroke="#e8dcc0" stroke-width=".7" opacity=".4"/>
+    </g>
+    <!-- the block: a thick slab on two legs -->
+    <path d="M30 82 h140 v14 H30 Z" fill="url(#blkWood)" stroke="#5b4325" stroke-width="1.2"/>
+    <ellipse cx="100" cy="82" rx="70" ry="8.5" fill="#d9b07a" stroke="#5b4325" stroke-width="1.2"/>
+    <path d="M44 96 l-3 22 h13 l2 -22 Z" fill="#9a7042" stroke="#5b4325" stroke-width="1.1"/>
+    <path d="M156 96 l3 22 h-13 l-2 -22 Z" fill="#9a7042" stroke="#5b4325" stroke-width="1.1"/>
+    <g stroke="#7d5a30" stroke-width=".7" opacity=".5" fill="none">
+      <path d="M46 89 C68 93 96 92 118 88"/>
+      <path d="M42 76 C58 72 78 72 92 74"/>
+      <path d="M110 76 C126 73 142 74 158 77"/>
+    </g>
+    <!-- the cleaver, its edge standing in the wood -->
+    <g transform="translate(-30 0) rotate(-15 138 66)">
+      <path d="M126 46 h30 v34 h-30 Z" fill="url(#blkSteel)" stroke="#4a453c" stroke-width="1.2"/>
+      <path d="M126 46 h30" stroke="#f6f3ea" stroke-width="1" opacity=".85"/>
+      <path d="M126 55 h30" stroke="#6f6a5f" stroke-width=".6" opacity=".45"/>
+      <path d="M129 78 v2 M136 78 v2 M143 78 v2 M150 78 v2" stroke="#4a453c" stroke-width=".8" opacity=".5"/>
+      <rect x="134" y="27" width="8" height="21" rx="2.6" fill="#5a3a24" stroke="#3a2415" stroke-width="1"/>
+      <circle cx="138" cy="32" r="1.6" fill="#d9c9a6"/>
+    </g>
+    <!-- where the blade went in -->
+    <path d="M88 88 l16 1" stroke="#5b4325" stroke-width="1" opacity=".7"/>
+  </svg>`;
 }
 
 /** A day as a date field wants it: 2026-12-12. */

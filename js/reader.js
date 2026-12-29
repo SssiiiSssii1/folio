@@ -561,6 +561,7 @@ export class Reader {
   /** The covers are down: you can read, and the last few leaves fall over to your place. */
   opened() {
     this.phase = 'reading';
+    this.app.reading && this.app.reading.touch(); // (the clock starts with the book, not with the app)
     this.showShelf(false); // read alone: nothing else to draw
     this.app.stage.strength = 0;
     this.app.ui.pokeChrome();
@@ -865,6 +866,7 @@ export class Reader {
 
   /** A leaf turned by hand: with "books wear as you read them", it is remembered (see App.noteTurn). */
   noteTurn(k) {
+    this.app.reading && this.app.reading.touch(); // (a leaf turned by hand is reading)
     if (!this.app.livingWear) return;
     this.app.noteTurn(this.meta, k);
     const leaf = this.leafOf.get(k);

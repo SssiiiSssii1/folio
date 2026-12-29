@@ -47,25 +47,33 @@ const CAT = [
    the two faces are the same face; only the paw is new. */
 const CAT_UP = [
   '..d..............d',
-  '..dd............dd',
-  '..ddd..........ddd..dd',
-  '..ddddd......ddddd..ddddd',
-  '..dddddddddddddddd..llllmd',
-  '..ddmmmmmmmmmmmmdd.dllllmd',
-  '..dmmllllllllllmmd.dllllmd',
-  '..dmllllllllllllmd.dllllmd',
-  '..dmllllllllllllmd..llllmd',
-  '..dmlkkkllllkkklmd..ddddd',
-  '..dmlkwkllllkwklmd.dmd',
-  '..dmlkkkllllkkklmd.dmd',
-  '..dmllllllllllllmd.dmd',
-  '..dmllllkppkllllmd.dmd',
-  '..dmllllllllllllmdldmd',
-  '..dmlkllklllkllklmldmd',
-  '..dmlllllllllllllmd.dd',
-  '...ddmmmmmmmmmmmdd',
+  '..dd............dd..dd',
+  '..ddd..........ddd.dlld',
+  '..ddddd......ddddd.dlld',
+  '..dddddddddddddddd.dlld',
+  '..ddmmmmmmmmmmmmdd.dllddddd',
+  '..dmmllllllllllmmd.dllllmmd',
+  '..dmllllllllllllmd.dlplpmmd',
+  '..dmllllllllllllmd.dllppmmd',
+  '..dmlkkkllllkkklmd.dllllmmd',
+  '..dmlkwkllllkwklmd.dllllmmd',
+  '..dmlkkkllllkkklmd.dddddddd',
+  '..dmllllllllllllmd...dld',
+  '..dmllllkppkllllmd...dld',
+  '..dmllllllllllllmd...dld',
+  '..dmlkllklllkllklmd..dld',
+  '..dmlllllllllllllmd..dld',
+  '...ddmmmmmmmmmmmdd.dddddd',
   '',
 ];
+
+
+
+
+
+
+
+
 
 
 

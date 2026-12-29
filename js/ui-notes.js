@@ -84,7 +84,7 @@ export class NotesUI {
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
           </div>
           <div class="margin-ink" id="note-ink" role="group" aria-label="Ink colour" hidden></div>
-          <label class="margin-pick margin-point" id="note-point-row" hidden><input type="checkbox" id="note-point"><span>Point at the line</span></label>
+          <label class="margin-pick margin-point" id="note-point-row" hidden><input type="checkbox" id="note-point"><span>Arrow to a word</span></label>
         </div>
         <div class="note-voice">
           <button type="button" class="btn" id="note-rec">Record</button>
@@ -160,7 +160,16 @@ export class NotesUI {
           for (const x of inkRow.querySelectorAll('[data-ink]')) x.setAttribute('aria-pressed', String(x === b));
         });
         const point = $('note-point');
-        if (point) point.addEventListener('change', () => (this.handPointer = point.checked));
+        if (point) {
+          point.addEventListener('change', () => {
+            this.handPointer = point.checked;
+            if (!point.checked) {
+              this.handArrow = null;
+              return;
+            }
+            this.pickArrow();
+          });
+        }
       }
       sizeRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-size]');
@@ -462,10 +471,45 @@ export class NotesUI {
     if (this.app.reader.text && this.app.reader.text.words) this.app.reader.text.words(d.page);
   }
 
+  /**
+   * The arrow's target. The sheet stands aside, she taps the word the note belongs to, and the sheet comes back with the
+   * arrow set. It can be cleared again by unticking, and the note is untouched either way.
+   */
+  pickArrow() {
+    if (!this.editing) return;
+    this.pickingArrow = true;
+    this.noteSheet.hidden = true;
+    document.documentElement.classList.add('spot-picking');
+    this.toast('Tap the word the arrow should point at', 4000);
+  }
+
   /** The reader had a tap: is a note waiting for one? True when it took it. */
   takeSpot(x, y) {
-    if (!this.spotFor) return false;
     const r = this.app.reader;
+    if (this.pickingArrow && this.editing) {
+      const h = r.hitPage ? r.hitPage(x, y) : null;
+      if (!h || !h.page) {
+        this.toast('Tap on the page itself', 2200);
+        return true;
+      }
+      const t = r.text && r.text.words ? r.text.words(h.page) : null;
+      const at = t ? letterAt(t, h.u, h.v, 1.4) : null;
+      const word = at ? wordAt(t, at.i) : null;
+      const bs = t && word ? boxes(t, word[0], word[1]) : [];
+      const box = bs.length
+        ? { x0: Math.min(...bs.map((q) => q.x0)), x1: Math.max(...bs.map((q) => q.x1)), y0: Math.min(...bs.map((q) => q.y0)), y1: Math.max(...bs.map((q) => q.y1)) }
+        : { x0: h.u - 0.01, x1: h.u + 0.01, y0: h.v - 0.006, y1: h.v + 0.006 };
+      this.handArrow = { box, quote: t && word ? logical(t.str.slice(word[0], word[1])) : '' };
+      this.handPointer = true;
+      this.pickingArrow = false;
+      document.documentElement.classList.remove('spot-picking');
+      const boxEl = $('note-point');
+      if (boxEl) boxEl.checked = true;
+      this.noteSheet.hidden = false;
+      this.toast('Arrow set', 2200);
+      return true;
+    }
+    if (!this.spotFor) return false;
     const hit = r.hitPage ? r.hitPage(x, y) : null;
     if (!hit || !hit.page) {
       this.toast('Tap on the page itself', 2200);
@@ -551,6 +595,7 @@ export class NotesUI {
       handU: draft.handU,
       handV: draft.handV,
       handSel: draft.handSel,
+      handArrow: draft.handArrow,
       handLines: draft.handLines,
     };
     if (!d.bookId) {
@@ -595,7 +640,8 @@ export class NotesUI {
         for (const x of $('note-ink').querySelectorAll('[data-ink]')) x.setAttribute('aria-pressed', String(!!key && x.dataset.ink === key));
       }
       if ($('note-point-row')) $('note-point-row').hidden = !d.hand;
-      if ($('note-point')) $('note-point').checked = !!this.handPointer;
+      this.handArrow = d.handArrow || null;
+      if ($('note-point')) $('note-point').checked = !!d.handArrow || !!this.handPointer;
       for (const x of $('note-size').querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x.dataset.size === this.handSize));
       for (const x of $('note-where').querySelectorAll('[data-where]')) x.setAttribute('aria-pressed', String(x.dataset.where === this.handWhere));
     }
@@ -693,6 +739,8 @@ export class NotesUI {
       note.handSize = this.handSize || note.handSize || 'm';
       note.handC = (this.handC || note.handC || inkSettings.penColor().rgb).slice();
       note.handWhere = this.handWhere || note.handWhere || 'right';
+      if (this.handArrow && this.handArrow.box) note.handArrow = { box: { ...this.handArrow.box }, quote: this.handArrow.quote || '' };
+      else delete note.handArrow;
       if (note.handWhere === 'tap') {
         // exactly where she tapped, kept as a fraction of the page, so it stays on the same words as she scrolls, turns the
         // page, or reads the same book on another screen; nothing moves it and nothing points from it
@@ -813,7 +861,7 @@ export class NotesUI {
     // a note that points at selected words carries the page's lines with it, so the writing can be kept off the words
     // beside it: the same lines the highlighter follows, read from the page's own text layer
     for (const n of list) {
-      if (!n || !n.handSel || !r.text || !r.text.words) continue;
+      if (!n || (!n.handSel && !n.handArrow) || !r.text || !r.text.words) continue;
       try {
         const t = r.text.words(n.page);
         if (t && t.lines && t.lines.length) n.handLines = t.lines.map((l) => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 }));

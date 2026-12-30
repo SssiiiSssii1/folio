@@ -86,7 +86,7 @@ export function mountExtrasPlus() {
   if (document.getElementById('extras-plus-bar')) return;
   const bar = document.createElement('div');
   bar.id = 'extras-plus-bar';
-  bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9998;display:flex;gap:6px;flex-wrap:wrap';
+  bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9998;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:6px';
   const btn = (label, fn) => {
     const b = document.createElement('button');
     b.textContent = label;
@@ -120,6 +120,21 @@ export function mountExtrasPlus() {
       document.head.append(style);
     }
   });
+  const items = document.createElement('div');
+  items.id = 'extras-items';
+  items.style.cssText = 'display:none;flex-direction:column;align-items:flex-start;gap:6px';
+  [...bar.children].forEach((c) => items.append(c));
+  const toggle = document.createElement('button');
+  toggle.textContent = '☰ Tools';
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.style.cssText = 'padding:8px 14px;border-radius:999px;border:1px solid rgba(43,33,24,.35);background:rgba(247,243,234,.95);cursor:pointer;font:13px Georgia,serif;box-shadow:0 4px 16px rgba(0,0,0,.18)';
+  toggle.onclick = () => {
+    const open = items.style.display !== 'none';
+    items.style.display = open ? 'none' : 'flex';
+    toggle.setAttribute('aria-expanded', String(!open));
+    toggle.textContent = open ? '☰ Tools' : '× Tools';
+  };
+  bar.append(items, toggle);
   document.body.append(bar);
 }
 
@@ -182,7 +197,7 @@ function mountMore() {
   if (!bar || document.getElementById('extras-more')) return;
   const wrap = document.createElement('span');
   wrap.id = 'extras-more';
-  wrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+  wrap.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;gap:6px';
   const btn = (key, fn) => {
     const b = document.createElement('button');
     b.dataset.i18n = key;
@@ -211,7 +226,7 @@ function mountMore() {
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     langBtn.textContent = t('lang');
   });
-  bar.append(wrap);
+  (document.getElementById('extras-items') || bar).append(wrap);
   applyLang();
   const last = +localStorage.getItem('folio-last-backup') || 0;
   if (Date.now() - last > 7 * 86400000) setTimeout(() => panel(t('backup'), `<p>${lang === 'ar' ? 'مر أسبوع منذ آخر نسخة احتياطية.' : 'A week since your last backup.'}</p>`), 3000);

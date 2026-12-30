@@ -284,7 +284,7 @@ export function dateLine(meta) {
   if (!began) return '';
   // the day and its month are one word: when the line has to wrap on a phone it breaks before the date, never inside it
   const day = (t) => shortDay(t).replace(' ', '\u00a0');
-  return `Started ${day(began)}${meta.dueAt ? ` · finish by ${day(meta.dueAt)}` : ''}`;
+  return `Started ${day(began)}${meta.dueAt ? ` · by ${day(meta.dueAt)}` : ''}`;
 }
 
 /** A length of time as a reader says it: 8 min, 1 h 12 min. */

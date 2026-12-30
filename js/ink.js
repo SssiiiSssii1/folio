@@ -74,7 +74,7 @@ const BASE_W = { pen: 2.4 / 1024, marker: 21 / 1024 };
  * page's black letters keep their edge through it, strong enough that the band reads at a glance. The colour multiplies,
  * so the letters themselves stay as dark as they were printed and only the paper between them takes the tint.
  */
-export const MARK_ALPHA = 0.4;
+export const MARK_ALPHA = 0.55;
 // ranges for the settings sliders (size is a multiple of the base width)
 export const RANGES = {
   pen: { size: [0.4, 3.5] },

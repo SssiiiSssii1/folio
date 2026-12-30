@@ -270,6 +270,27 @@ if (!app.requestSingleInstanceLock()) {
     if (!win && app.isReady()) createWindow();
   });
 
+  /**
+   * The app keeps itself up to date: Windows and the AppImage fetch a new build from this repository's releases, take
+   * it down in the background, and it is there the next time the app is opened. A .deb cannot do this without an apt
+   * repository, so it stays as it is; the AppImage is the copy that updates by itself.
+   */
+  function startUpdater() {
+    if (!app.isPackaged) return; // (the source tree is not an install)
+    let autoUpdater;
+    try {
+      ({ autoUpdater } = require('electron-updater'));
+    } catch {
+      return; // (a build without the updater still runs; it just does not update itself)
+    }
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true; // (it installs when the app is closed, never in the middle of a page)
+    autoUpdater.on('error', () => {}); // (no connection, or a .deb: nothing to say about it)
+    const check = () => autoUpdater.checkForUpdates().catch(() => {});
+    setTimeout(check, 8000); // (not while the shelf is still coming up)
+    setInterval(check, 4 * 60 * 60 * 1000); // and every four hours it stays open
+  }
+
   app.whenReady().then(() => {
     policy = makePolicy();
     protocol.handle('app', serve);
@@ -278,5 +299,6 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_, what) => allowed.has(what));
     Menu.setApplicationMenu(makeMenu());
     createWindow();
+    startUpdater();
   });
 }

@@ -330,6 +330,276 @@ body[data-night] .tray-tool-name {
   appearance: none;
   font-variant-numeric: tabular-nums;
 }
+/* ---- the same colours, mixed by hand: color-mix() is newer than some phones, and where it is missing
+   every grey and every sheet turned to glass. rgba() with the same numbers reads everywhere. ---- */
+:root {
+  --fg-rgb: 26, 25, 23;
+  --panel-rgb: 250, 249, 248;
+}
+/* A colour mix the way every engine can read it: the app derives its greys and washes from two colours,
+   and color-mix() is newer than some phones. These are the same values as plain rgba(). */
+/* (--bg and --fg are eased by palette.js as the wall is painted or a lamp comes on; everything else follows them) */
+body {
+  --panel:rgb(250, 249, 248);
+  --fill:rgba(var(--fg-rgb), 0.06);
+  --fill2:rgba(var(--fg-rgb), 0.15);
+  --text2:rgba(var(--fg-rgb), 0.62);
+}
+body[data-theme='dark'],
+body[data-theme='color'],
+body[data-night] {
+  --panel:rgb(33, 33, 33);
+  --raised:rgb(66, 66, 64);
+  --fill:rgba(var(--fg-rgb), 0.09);
+  --fill2:rgba(var(--fg-rgb), 0.22);
+  --text2:rgba(var(--fg-rgb), 0.66);
+}
+body[data-night] {
+  --panel:rgb(16, 13, 10);
+}
+@media (hover: hover) {
+.ib:hover:not(:disabled),
+  .btn:hover,
+  .menu button:hover,
+  .rows button:hover {
+  background:rgba(var(--fg-rgb), 0.11);
+}
+}
+/* a light that is on fills the lamp's shade */
+#light-btn[data-on='true'] path {
+  fill:rgba(255, 196, 92, 0.85);
+}
+input[type='range'] {
+  --tr:linear-gradient(90deg, rgba(var(--fg-rgb), 0.72) calc(13px + (100% - 26px) * var(--v, 0)), var(--fill2) 0);
+}
+.meter i {
+  background:rgba(var(--fg-rgb), 0.72);
+}
+.finds b {
+  background:rgba(243, 181, 60, 0.42);
+}
+.notes mark {
+  background:rgba(var(--c-rgb), 0.46);
+}
+.rows.books .w .pg i {
+  background:rgba(var(--fg-rgb), 0.62);
+}
+.rows.books .st:active {
+  background:rgba(var(--fg-rgb), 0.18);
+}
+.ring {
+  background:conic-gradient(rgba(var(--fg-rgb), 0.72) calc(var(--p) * 1%), var(--fill2) 0);
+}
+#toast i {
+  background:rgba(var(--fg-rgb), 0.72);
+}
+#empty .hello {
+  background:rgba(var(--panel-rgb), 0.88);
+}
+#empty .fine {
+  background:rgba(var(--panel-rgb), 0.82);
+}
+#drop {
+  background:rgba(var(--panel-rgb), 0.78);
+}
+.mr .w.ink {
+  background:rgba(var(--fg-rgb), 0.55);
+}
+.mr blockquote {
+  border-left:2px solid rgba(var(--fg-rgb), 0.35);
+}
+.words-bar select {
+  border:1px solid rgba(var(--fg-rgb), 0.18);
+}
+.mr.word .w-lang {
+  border:1px solid rgba(var(--fg-rgb), 0.16);
+}
+.mr.word .w-say {
+  border-left:2px solid rgba(var(--fg-rgb), 0.25);
+}
+.voice-row {
+  background:rgba(var(--fg-rgb), 0.07);
+}
+.dl-b::before {
+  background:rgba(var(--fg-rgb), 0.55);
+}
+.dl-row[data-state='failed'] .dl-s {
+  color:rgb(139, 56, 42);
+  color:color-mix(in srgb, #a8402f 80%, var(--fg));
+}
+.fmts button[aria-pressed='true'] {
+  border-bottom-color:rgba(var(--fg-rgb), 0.6);
+}
+.state .failed {
+  color:rgb(142, 57, 43);
+  color:color-mix(in srgb, #a8402f 85%, var(--fg));
+}
+#ledge .slip {
+  background:rgba(var(--panel-rgb), 0.9);
+  /* (a sheet of paper:a hairline round it, and the shadow it casts on the wall) */
+  outline: 0.5px solid rgba(var(--fg-rgb), 0.12);
+}
+#ledge .tally i,
+.ledger .marks i {
+  background:rgba(var(--fg-rgb), 0.16);
+}
+/* today: the last mark, in the fuller ink of a pen pressed harder */
+#ledge .tally i.now,
+.ledger .marks i.now {
+  background:rgba(var(--fg-rgb), 0.3);
+}
+#ledge .rule,
+.ledger .rule {
+  background:rgba(var(--fg-rgb), 0.16);
+}
+#ledge .rule i,
+.ledger .rule i {
+  background:rgba(var(--fg-rgb), 0.62);
+}
+/* the books she is in the middle of, standing on a hairline */
+#ledge .standing {
+  border-bottom:0.5px solid rgba(var(--fg-rgb), 0.26);
+}
+/* the ribbon in the book: how far she has read of it */
+#ledge .standing .rib {
+  background:rgba(255, 255, 255, 0.55);
+}
+#ledge .standing .rib::before {
+  background:rgba(255, 255, 255, 0.92);
+}
+.rule-pick button[aria-checked='true'] {
+  box-shadow:inset 0 -2px 0 rgba(var(--fg-rgb), 0.7);
+}
+#cover-mark .rib {
+  background:rgba(230, 201, 141, 0.34);
+}
+#cover-mark .rib i {
+  background:rgba(240, 215, 159, 0.88);
+}
+#cover-mark .pc {
+  color:rgba(242, 220, 174, 0.92);
+}
+.ms-x {
+  color:rgba(43, 33, 24, 0.52);
+}
+/* the page inside the band, with a gold rule, a parchment gap and a vermilion hairline inside it */
+.ms-frame::after {
+  box-shadow:inset 0 0 0 2px var(--gold),
+    inset 0 0 0 5px var(--parch),
+    inset 0 0 0 6px rgba(156, 42, 30, 0.58);
+}
+.ms-k {
+  color:rgba(43, 33, 24, 0.74);
+}
+.ms-run::after {
+  box-shadow:inset 0 0 0 1px rgba(168, 130, 60, 0.55);
+}
+.ms-streak em {
+  color:rgba(43, 33, 24, 0.7);
+}
+.ms-of {
+  color:rgba(43, 33, 24, 0.72);
+}
+.ms-rule {
+  background:rgba(43, 33, 24, 0.16);
+}
+.ms-candle .ms-day {
+  color:rgba(43, 33, 24, 0.68);
+}
+.ms-tally {
+  color:rgba(43, 33, 24, 0.86);
+}
+.ms-hm input {
+  background:rgba(255, 255, 255, 0.55);
+  border:1px solid rgba(43, 33, 24, 0.22);
+}
+.ms-hm i {
+  color:rgba(43, 33, 24, 0.7);
+}
+.ms-picks button {
+  border:1px solid rgba(43, 33, 24, 0.16);
+  color:rgba(43, 33, 24, 0.84);
+}
+.ms-book-a,
+.ms-book-p {
+  color:rgba(43, 33, 24, 0.74);
+}
+.ms-btn:active {
+  background:rgb(26, 49, 87);
+  background:color-mix(in srgb, var(--lapis) 84%, #000);
+}
+.ms-note,
+.ms-brought {
+  color:rgba(43, 33, 24, 0.72);
+}
+.keep .pig.add {
+  border:1px dashed rgba(var(--fg-rgb), 0.35);
+}
+#ink-pop .hl-dot {
+  border:1px solid rgba(43, 38, 34, 0.26);
+}
+/* the grid of colour squares: a grey ramp along the top, a column per hue, dark at the top of
+   each column and pale at its foot. One square in hand wears a double ring, so it shows on any colour. */
+#ink-pop .grid {
+  border:1px solid rgba(43, 38, 34, 0.22);
+}
+#ink-pop .hl-dot {
+  border:1px solid rgba(43, 38, 34, 0.26);
+}
+.rd-sec {
+  border-top:1px solid rgba(43, 33, 24, 0.3);
+}
+.rd-head {
+  border-bottom:1px solid rgba(43, 33, 24, 0.3);
+}
+.rd-k {
+  color:rgba(43, 33, 24, 0.62);
+}
+.rd-big .rd-of {
+  color:rgba(43, 33, 24, 0.58);
+}
+.rd-line {
+  color:rgba(43, 33, 24, 0.78);
+}
+.rd-dot {
+  color:rgba(43, 33, 24, 0.4);
+}
+.rd-rule {
+  background:rgba(43, 33, 24, 0.18);
+}
+.rd-rule i {
+  background:rgba(43, 33, 24, 0.72);
+}
+.rd-say span {
+  color:rgba(43, 33, 24, 0.66);
+}
+.rd-hm input {
+  border:1px solid rgba(43, 33, 24, 0.22);
+}
+.rd-hm i {
+  color:rgba(43, 33, 24, 0.62);
+}
+.rd-quiet {
+  color:rgba(43, 33, 24, 0.6);
+}
+.rd-book-a {
+  color:rgba(43, 33, 24, 0.62);
+}
+.rd-btn {
+  border:1px solid rgba(43, 33, 24, 0.2);
+}
+.rd-brought {
+  color:rgba(43, 33, 24, 0.66);
+}
+.rd-sec {
+  border-top-color:rgba(43, 33, 24, 0.24);
+}
+/* the panel's own section spacing is overridden here: these sections are ruled, not spaced */
+.rd .rd-sec,
+.panel-body .rd .rd-sec {
+  border-top:1px solid rgba(43, 33, 24, 0.3);
+}
+
 </style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->

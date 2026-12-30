@@ -125,6 +125,11 @@ body[data-night] #panel:not([data-manuscript]) small {
 body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   color: rgba(244, 244, 240, 0.66);
 }
+/* The About sheet is a short one: it ends where its content ends, rather than running on empty to the foot of the screen. */
+#panel:has(.this-book) {
+  bottom: auto;
+  max-height: calc(100% - var(--t) - var(--b) - 19px);
+}
 /* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
 #panel .rd-hm input {
   width: 3.4em;

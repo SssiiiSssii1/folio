@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="../icons/icon-180.png">
 <link rel="preload" href="../fonts/folio-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../css/app.css">
-<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
+<script type="importmap">{"imports": {"three": "../vendor/three/three.module.min.js"}, "scopes": {"/": {"/js/main.js": "/preview/js/px-main.js", "/js/pages.js": "/preview/js/px-pages.js", "/js/pdfdoc.js": "/preview/js/px-pdfdoc.js", "/js/closeup.js": "/preview/js/px-closeup.js", "/js/ui-panel.js": "/preview/js/px-ui-panel.js"}}}</script>
 <style>
 /* what is in her hand, said in words: a pencil and a highlighter make very different marks */
 .tray-tool-name {
@@ -383,6 +383,6 @@ body[data-night] .tray-tool-name {
 <input type="file" id="cover-input" accept="image/*" hidden>
 <input type="file" id="backup-input" accept=".zip,application/zip" hidden>
 
-<script type="module" src="js/px-main.js"></script>
+<script type="module" src="../js/main.js"></script>
 </body>
 </html>

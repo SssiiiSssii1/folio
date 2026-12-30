@@ -117,13 +117,37 @@ function blank(h, aspect) {
 
 const dimsOf = (app, meta) => bookDims(meta.pages, meta.aspect, app.paperFor(meta).calRel);
 
-/** A book's front cover as `look` binds it. */
-export async function coverPic(app, meta, look, h) {
+/**
+ * A book's front cover as `look` binds it.
+ *
+ * With `fit: 'contain'` the whole cover is shown inside a box of `aspect`, on `paper`, with nothing cropped: a list that
+ * has to recognise a book at a glance needs the whole face, not a slice of it. Without it the cover fills the board, as
+ * the shelf needs.
+ */
+export async function coverPic(app, meta, look, h, opts = {}) {
   const d = dimsOf(app, meta);
+  const contain = opts.fit === 'contain';
+  const boxAspect = opts.aspect || d.Wc / d.Hc;
+  const paper = opts.paper || '#efe6d3';
+  const whole = (src) => {
+    const c = blank(h, boxAspect);
+    const x = c.getContext('2d');
+    x.fillStyle = paper;
+    x.fillRect(0, 0, c.width, c.height);
+    const s = Math.min(c.width / src.width, c.height / src.height);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(src, (c.width - src.width * s) / 2, (c.height - src.height * s) / 2, src.width * s, src.height * s);
+    return c;
+  };
   if (look.coverMode === 'image' || look.coverMode === 'own') {
     const blob = await (look.coverMode === 'own' ? store.getOwnCover(meta.id) : store.getCover(meta.id)).catch(() => null);
     const im = blob && (await createImageBitmap(blob).catch(() => null));
     if (im) {
+      if (contain) {
+        const c = whole(im);
+        im.close();
+        return c;
+      }
       const c = blank(h, d.Wc / d.Hc);
       const s = Math.max(c.width / im.width, c.height / im.height);
       const x = c.getContext('2d');
@@ -133,7 +157,8 @@ export async function coverPic(app, meta, look, h) {
       return c;
     }
   }
-  return bound(coverArt(meta, look, d.Wc, d.Hc, 1, 26), look, h, d.Wc, d.Hc);
+  const art = await bound(coverArt(meta, look, d.Wc, d.Hc, 1, 26), look, h, d.Wc, d.Hc);
+  return contain ? whole(art) : art;
 }
 
 /** Its spine. */

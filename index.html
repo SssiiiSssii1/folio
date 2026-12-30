@@ -41,6 +41,40 @@
   color: rgba(240, 236, 226, 0.72);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
+/* the week strip is candles now: lit for a day read, unlit for a day not read */
+.rd .ms-sprig img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* the apple beside a book's progress: whole at the start, a core at the end */
+.rd .rd-book {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+}
+.rd .rd-apple {
+  grid-row: 1 / span 4;
+  width: 42px;
+  height: 42px;
+  margin-top: 2px;
+}
+/* the run, as a row of lit candles */
+.rd .rd-candles {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+.rd .rd-candles img {
+  width: 18px;
+  height: auto;
+}
+.rd .rd-candles-more {
+  font: 400 12px/1 var(--serif);
+  color: rgba(36, 31, 28, 0.6);
+  align-self: center;
+}
 </style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->

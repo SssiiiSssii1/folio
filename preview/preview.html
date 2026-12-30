@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Folio</title>
+<meta name="description" content="A personal library for PDF, EPUB and text: a 3D bookshelf and reader with highlighter, pen and pencil, fully offline.">
+<meta name="theme-color" content="#e6e3db">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Folio">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<link rel="preload" href="../fonts/folio-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/app.css">
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.min.js" } }</script>
+<style>
+/* what is in her hand, said in words: a pencil and a highlighter make very different marks */
+.tray-tool-name {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 400 10px/1.2 var(--serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(36, 31, 28, 0.6);
+}
+#tray-mini-name {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font: 400 10px/1.2 var(--serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(240, 236, 226, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+/* the week strip is candles now: lit for a day read, unlit for a day not read */
+.rd .ms-sprig img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* the apple beside a book's progress: whole at the start, a core at the end */
+.rd .rd-book {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+}
+.rd .rd-apple {
+  grid-row: 1 / span 4;
+  width: 42px;
+  height: 42px;
+  margin-top: 2px;
+}
+/* the run, as a row of lit candles */
+.rd .rd-candles {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+.rd .rd-candles img {
+  width: 18px;
+  height: auto;
+}
+.rd .rd-candles-more {
+  font: 400 12px/1 var(--serif);
+  color: rgba(36, 31, 28, 0.6);
+  align-self: center;
+}
+/* The panel's words and the panel's own paper always travel together: whatever the room's light does, the sheet a
+   setting is written on is either cream with dark words or dark with cream ones, never one of each. */
+#panel:not([data-manuscript]) .panel-head,
+#panel:not([data-manuscript]) .panel-body {
+  color: #1a1917;
+}
+body[data-night] #panel:not([data-manuscript]) {
+  background: #17130f;
+}
+body[data-night] #panel:not([data-manuscript]) .panel-head,
+body[data-night] #panel:not([data-manuscript]) .panel-body {
+  color: #f4f4f0;
+}
+/* a day's line: the title takes the room, the minutes stand at the line's own trailing edge, and an Arabic title
+   cannot swallow a Latin "2 min" */
+.rd .rd-day-book {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.rd .rd-day-book .rd-t {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rd .rd-day-book .rd-min,
+.rd .rd-month-what i.rd-min {
+  flex: 0 0 auto;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+.rd .rd-month-what i.rd-min::before {
+  content: "\2009";
+}
+.rd .rd-step svg {
+  display: block;
+}
+/* the highlighter's strength is fixed, so its panel says so in words instead of offering a slider */
+.pc-fixed {
+  font: 400 11px/1.3 var(--serif);
+  letter-spacing: 0.02em;
+  color: rgba(36, 31, 28, 0.62);
+}
+/* On dark paper the panel's small print has to be light too: the captions under the paper swatches and the readings
+   beside the sliders were inked for cream paper and vanished on the night panel. */
+body[data-night] #panel:not([data-manuscript]) small {
+  color: rgba(244, 244, 240, 0.72);
+}
+body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
+  color: rgba(244, 244, 240, 0.66);
+}
+/* The About sheet is a short one: it ends where its content ends, rather than running on empty to the foot of the screen. */
+#panel:has(.this-book) {
+  bottom: auto;
+  max-height: calc(100% - var(--t) - var(--b) - 19px);
+}
+/* the strip over the finds: earlier ones, where you are in them, the next one */
+#f-finds .finds-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 6px;
+  background: var(--panel);
+}
+#f-finds .finds-nav .btn {
+  width: auto;
+  min-width: 46px;
+  padding: 0 10px;
+}
+#f-finds .finds-nav .sp {
+  flex: 1;
+}
+#f-finds .finds-at {
+  font: italic 400 13px/1 'Folio Serif', Georgia, serif;
+  color: var(--text2, rgba(36, 31, 28, 0.6));
+}
+/* with a tool in hand the page-turn arrows step aside: her margin is where she writes, and the arrow sat on it */
+body[data-tool] #rb-prev,
+body[data-tool] #rb-next {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* the room around the print: four choices, on the book's own sheet */
+#d-margins {
+  display: flex;
+  gap: 8px;
+}
+#d-margins button {
+  flex: 1;
+  padding: 11px 4px;
+  font: 400 13.5px/1 'Folio Serif', Georgia, serif;
+  color: #2b2118;
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(90, 68, 36, 0.3);
+  border-radius: 9px;
+}
+#d-margins button[aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 0 0 1.6px #2b2118;
+}
+/* the last square in the colour row: all of them, on the tool's own chart */
+#ink-row .swatch.more {
+  display: grid;
+  place-items: center;
+  background: #f6efdd;
+  box-shadow: inset 0 0 0 1px rgba(90, 68, 36, 0.45);
+  color: #6b5636;
+}
+#ink-row .swatch.more b {
+  font: 400 17px/1 var(--serif);
+  font-weight: 400;
+  color: #6b5636;
+  transform: translateY(-0.5px);
+}
+/* the ring that shows where a note in the list is written, for a moment after she taps its page */
+.spot-ring {
+  position: fixed;
+  z-index: 9000;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  border: 2px solid rgba(172, 36, 34, 0.8);
+  box-shadow: 0 0 0 3px rgba(172, 36, 34, 0.14);
+  pointer-events: none;
+  animation: spotRing 2.4s ease-out forwards;
+}
+@keyframes spotRing {
+  0% { transform: scale(0.82); opacity: 0.95; }
+  60% { transform: scale(1); opacity: 0.95; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+/* what is in her hand, above the tray: the ink is dark, so at the black wall it vanished into the tray */
+body[data-theme='dark'] .tray-tool-name,
+body[data-theme='color'] .tray-tool-name,
+body[data-night] .tray-tool-name {
+  color: rgba(240, 236, 226, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+/* the tool's settings panel: named at the top, and the sample on it no taller than two lines of print */
+#ink-pop .ip-name {
+  margin: 0 0 8px;
+  font: 400 12.5px/1 'Folio Serif', Georgia, serif;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #7a5c22;
+}
+#ink-pop #ip-preview {
+  height: 62px;
+}
+/* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
+#panel .rd-hm input {
+  width: 3.4em;
+  padding: 6px 2px;
+  -webkit-appearance: none;
+  appearance: none;
+  font-variant-numeric: tabular-nums;
+}
+</style>
+</head>
+<!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->
+<body data-theme="light" data-mode="shelf">
+<canvas id="stage" aria-label="Bookshelf"></canvas>
+
+<header id="bar">
+  <div class="cap">
+    <button type="button" class="ib r" id="rb-close" data-i="left" data-n="Back to the shelf"></button>
+    <button type="button" class="ib" id="now-btn" data-i="index" data-n="All books"></button>
+    <button type="button" class="ib" id="find-btn" data-i="loupe" data-n="Search"></button>
+    <button type="button" class="ib s" id="sort-btn" data-i="arrange" data-n="Arrange the shelf" aria-haspopup="true" aria-expanded="false"></button>
+  </div>
+  <button type="button" id="bar-name" hidden></button>
+  <div class="cap">
+    <button type="button" class="ib" id="type-btn" data-i="type" data-n="Type" aria-pressed="false" hidden></button>
+    <button type="button" class="ib" id="details-btn" data-i="info" data-n="About this book"></button>
+    <button type="button" class="ib" id="light-btn" data-n="Light and room" aria-haspopup="true" aria-expanded="false"><span data-i="lamp"></span><span id="light-time"></span></button>
+    <button type="button" class="ib s" id="add-btn" data-i="plus" data-n="Add books" aria-haspopup="true" aria-expanded="false"></button>
+    <button type="button" class="ib" id="settings-btn" data-i="settings" data-n="Settings"></button>
+    <button type="button" class="ib r" id="rb-more" data-i="more" data-n="More" aria-haspopup="true" aria-expanded="false"></button>
+  </div>
+</header>
+
+<div id="finder" role="group" aria-label="What was found" hidden>
+  <button type="button" class="ib" id="find-prev" data-i="left" data-n="The one before"></button>
+  <button type="button" id="find-what"></button>
+  <button type="button" class="ib" id="find-next" data-i="right" data-n="The next one"></button>
+  <button type="button" class="ib" id="find-end" data-i="close" data-n="End the search"></button>
+</div>
+
+<section id="empty" hidden>
+  <div class="hello">
+    <h1>Folio</h1>
+    <p>Your own shelf: PDF, EPUB and plain text, read and marked up on this device. Nothing is uploaded.</p>
+  </div>
+  <button type="button" id="empty-add" data-i="plus" data-n="Add books"></button>
+  <button type="button" class="btn" id="empty-folder">Add a folder</button>
+  <button type="button" class="btn" id="empty-catalogue">Catalogue</button>
+  <p class="fine">Free books, thousands of them in Arabic, are in <b>Catalogue</b>. Something wrong? <a href="https://github.com/sun685/folio/issues" target="_blank" rel="noopener">Report it</a>.</p>
+</section>
+
+<nav id="tray" aria-label="Pages and tools" hidden>
+
+  <div class="ink-row" id="ink-row" role="group" aria-label="Ink colour" hidden></div>
+
+  <button type="button" class="ib" id="rb-back" hidden></button>
+
+  <div class="tray-pages">
+    <button type="button" class="ib" id="rb-prev" data-i="left" data-n="Previous page"></button>
+    <button type="button" id="rb-pages" aria-label="Go to a page"><span id="rb-left">1</span><i aria-hidden="true">–</i><span id="rb-right">2</span></button>
+    <button type="button" class="ib" id="rb-next" data-i="right" data-n="Next page"></button>
+    <button type="button" class="ib" id="rb-bookmark" data-i="flag" data-n="Bookmark" aria-pressed="false"></button>
+  </div>
+  <div class="tray-tools" role="group" aria-label="Tools">
+    <button type="button" id="rb-pen" data-tool="pen" aria-pressed="false"></button>
+    <button type="button" id="rb-arrow" data-tool="arrow" aria-pressed="false"></button>
+    <button type="button" id="rb-pencil" data-tool="pencil" aria-pressed="false"></button>
+    <button type="button" id="rb-ruler" data-tool="ruler" aria-pressed="false"></button>
+    <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>
+    <button type="button" id="rb-eraser" data-tool="eraser" aria-pressed="false"></button>
+    <button type="button" id="rb-rec" aria-label="Record a voice note" title="Record a voice note"></button>
+    <button type="button" id="rb-hand" aria-label="Write in the margin" title="Write in the margin, in a hand"></button>
+  </div>
+  <p class="tray-tool-name" id="tool-name" aria-live="polite"></p>
+  <div class="tray-more">
+    <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="Undo" disabled></button>
+    <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="Redo" disabled></button>
+    <button type="button" class="ib" id="rb-mag" data-i="glass" data-n="Reading glass" aria-pressed="false"></button>
+  </div>
+</nav>
+<button type="button" id="tray-mini" aria-label="Tools"></button>
+<span id="tray-mini-name" hidden></span>
+<!-- The way to the translation that does not depend on the selection bar: it is in the app's own layer, at a
+     fixed spot, so it shows wherever the selection is and whatever the browser does with its own selection UI. -->
+<button type="button" id="tr-chip" hidden><span data-i="translate"></span>Translate</button>
+
+<div class="pop menu" id="add-menu" role="menu" hidden tabindex="-1">
+  <button type="button" role="menuitem" id="add-catalogue"><span data-i="globe"></span>Catalogue</button>
+  <button type="button" role="menuitem" id="add-files"><span data-i="file"></span>Files</button>
+  <button type="button" role="menuitem" id="add-folder-btn"><span data-i="folder"></span>A folder, as a shelf</button>
+</div>
+
+<div class="pop" id="arrange-pop" aria-label="Arrange the shelf" hidden tabindex="-1">
+  <div class="cols">
+    <div class="menu" id="ap-group" role="radiogroup" aria-label="Group"><h3>Group</h3></div>
+    <div class="menu" id="ap-order" role="radiogroup" aria-label="Order"><h3>Order</h3></div>
+  </div>
+  <div id="ap-shelves" hidden></div>
+</div>
+
+<div class="pop" id="light-pop" aria-label="Light and room" hidden tabindex="-1">
+  <div class="lights" id="lp-lights" role="group" aria-label="Lights"></div>
+  <div id="lp-more"></div>
+  <div class="line" id="lp-page"><div id="lp-day"></div><button type="button" class="ib toggle" id="lp-dark" data-i="moon" data-n="Dark pages" aria-pressed="false"></button></div>
+  <div class="room">
+    <div class="swatches" id="lp-wall" role="radiogroup" aria-label="Wall"></div>
+    <div class="swatches s" id="lp-board" role="radiogroup" aria-label="Board"></div>
+  </div>
+</div>
+
+<div class="pop" id="goto" aria-label="Go to a page" hidden tabindex="-1">
+  <div class="goto-track"><input type="range" id="goto-range" min="1" max="2" value="1" aria-label="Page"><div id="goto-flags" aria-hidden="true"></div></div>
+  <div class="goto-num"><input type="text" id="goto-num" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="Page"><span id="goto-of"></span></div>
+  <label class="goto-own"><span>Printed on this page</span><input type="text" id="goto-own" inputmode="numeric" enterkeyhint="done" autocomplete="off"></label>
+</div>
+
+<div class="pop" id="picked" role="group" aria-label="These words" hidden tabindex="-1">
+  <button type="button" class="ib" data-act="copy" data-i="copy" data-n="Copy"></button>
+  <button type="button" class="ib" data-act="translate" data-i="translate" data-n="Translate"></button>
+  <button type="button" class="ib" data-act="note" data-i="note" data-n="Note"></button>
+  <button type="button" class="ib" data-mark="yellow"><i class="dot"></i></button>
+  <button type="button" class="ib" data-mark="pink"><i class="dot"></i></button>
+  <button type="button" class="ib" data-dye="next" data-n="Another colour" hidden><i class="dot"></i></button>
+  <button type="button" class="ib" data-dye="none" data-i="trash" data-n="Remove the highlight" hidden></button>
+  <button type="button" class="ib" data-act="find" data-i="loupe" data-n="Find in this book"></button>
+</div>
+
+
+<div class="pop menu" id="rb-menu" role="menu" aria-label="More" hidden>
+  <button type="button" role="menuitem" id="menu-note"><span data-i="note"></span>Note on this page</button>
+  <button type="button" role="menuitem" id="menu-notes"><span data-i="index"></span>Your notes</button>
+  <button type="button" role="menuitem" id="menu-translate"><span data-i="translate"></span>Translate a passage…</button>
+  <button type="button" role="menuitem" id="menu-translate-book"><span data-i="translate"></span>Translate the whole book</button>
+  <button type="button" role="menuitem" id="menu-shot"><span data-i="camera"></span>Screenshot and words</button>
+  <button type="button" role="menuitem" id="menu-share"><span data-i="share"></span>Share with its notes</button>
+</div>
+
+<textarea id="note-in" aria-label="A note on the page" rows="1" autocapitalize="sentences" spellcheck="false" hidden></textarea>
+<i id="caret" aria-hidden="true" hidden></i>
+
+
+<div class="pop" id="ink-pop" aria-label="Tool" hidden tabindex="-1"></div>
+
+<aside id="panel" hidden tabindex="-1">
+  <div class="panel-head"><h2 id="panel-name"></h2><div id="panel-tools"></div><button type="button" class="ib" id="panel-close" data-i="close" data-n="Close"></button></div>
+  <div class="panel-body" id="panel-body"></div>
+</aside>
+
+<button type="button" id="flag-tip" hidden></button>
+<div id="toast" role="status" aria-live="polite"><span></span><i></i></div>
+<div id="drop" hidden><span data-i="plus"></span></div>
+<input type="file" id="file-input" accept="application/pdf,.pdf,application/epub+zip,.epub,text/plain,.txt,.md,text/xml,.xml,.json,.gz" multiple hidden>
+<input type="file" id="folder-input" webkitdirectory multiple hidden>
+<input type="file" id="cover-input" accept="image/*" hidden>
+<input type="file" id="backup-input" accept=".zip,application/zip" hidden>
+
+<script type="module" src="js/px-main.js"></script>
+</body>
+</html>

@@ -15,6 +15,25 @@ const wall = (key) => WALLS.find((w) => w.key === key && w.bg) || WALLS[0];
 const CREAM = new THREE.Color('#f3e8d3');
 const hex = (c) => '#' + c.getHexString();
 const bytes = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const relLum = (c) => {
+  const f = (v) => ((v /= 255), v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+};
+const contrast = (a, b) => {
+  const l1 = relLum(a), l2 = relLum(b), hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+};
+/** The least faint a colour may be on this ground and still be read: the smallest opacity that reaches `target`. */
+const leastAlpha = (fg, bg, target) => {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const m = (lo + hi) / 2;
+    const mixed = fg.map((v, k) => v * m + bg[k] * (1 - m));
+    if (contrast(mixed, bg) >= target) hi = m;
+    else lo = m;
+  }
+  return Math.min(1, hi + 0.04); // (a hair over, so rounding never lands just under)
+};
 
 export class Palette {
   constructor() {
@@ -84,6 +103,13 @@ export class Palette {
     body.style.setProperty('--panel', `rgb(${panel.join(', ')})`);
     body.style.setProperty('--panel-rgb', panel.join(', '));
     body.style.setProperty('--raised', dim ? `rgb(${mix([fr, fg2, fb], panel, 0.24).join(', ')})` : '#fff');
+    // Quiet text is a rule, not a hand-picked grey: the least faint ink that still reads on this sheet
+    // (4.5:1 for a line of text, 3:1 for a large one), measured against the sheet the text sits on.
+    // (the reading sheet is its own paper, whatever the room behind it is doing: #f8f4ea, the colour it is painted)
+    const quiet = leastAlpha([26, 25, 23], [248, 244, 234], 4.5);
+    const faint = leastAlpha([26, 25, 23], [248, 244, 234], 3);
+    body.style.setProperty('--quiet', `rgba(26, 25, 23, ${quiet.toFixed(3)})`);
+    body.style.setProperty('--quiet2', `rgba(26, 25, 23, ${faint.toFixed(3)})`);
     if (this.night) body.dataset.night = '';
     else delete body.dataset.night;
     this.bg.set(bg); // (exactly as the page shows it)

@@ -320,6 +320,11 @@ export class ReadingUI {
        </div>`,
     );
     body.classList.add('rd-body');
+    // the sheet opens at its head, so the week's candles are whole rather than cut off above the fold
+    body.scrollTop = 0;
+    requestAnimationFrame(() => {
+      body.scrollTop = 0;
+    });
     // the aim: any number of hours and minutes, with the six usual ones a tap away
     const aim = () => {
       const h = Math.max(0, Math.min(12, parseInt($('ms-h').value, 10) || 0));
@@ -602,6 +607,10 @@ function candles(days) {
  * three quarters, and the core when she has finished it. The five are one frame, so the apple does not jump or change
  * size as it is eaten.
  */
+/** A chevron as a drawn line: a glyph would leave an empty box on a device whose font lacks it. */
+const CHEVRON = (d) =>
+  `<svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true" focusable="false"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 const APPLES = [apple1, apple2, apple3, apple4, apple5];
 
 function appleStage(percent) {
@@ -687,7 +696,7 @@ async function monthView(app, y, m) {
             ? w.books
                 .map(
                   (b) =>
-                    `<b>${esc(b.meta ? b.meta.title : 'A book no longer here')}</b><i>${spoken(b.ms)}</i>`,
+                    `<b dir="auto">${esc(b.meta ? b.meta.title : 'A book no longer here')}</b><i class="rd-min">${spoken(b.ms)}</i>`,
                 )
                 .join('<span class="rd-dot">·</span>')
             : '<i>read, no book named</i>';
@@ -696,9 +705,9 @@ async function monthView(app, y, m) {
         .join('')
     : '';
   return `<div class="rd-month-head">
-      <button type="button" class="rd-step" data-month-step="-1" aria-label="The month before">‹</button>
+      <button type="button" class="rd-step" data-month-step="-1" aria-label="The month before">${CHEVRON('M9 3 L3.2 10 L9 17')}</button>
       <p class="rd-month-when">${esc(name)}</p>
-      <button type="button" class="rd-step" data-month-step="1" aria-label="The month after"${thisMonth ? ' disabled' : ''}>›</button>
+      <button type="button" class="rd-step" data-month-step="1" aria-label="The month after"${thisMonth ? ' disabled' : ''}>${CHEVRON('M3 3 L8.8 10 L3 17')}</button>
     </div>
     <div class="rd-month-grid" role="group" aria-label="${esc(name)}">
       ${letters.map((l) => `<span class="rd-letter" aria-hidden="true">${esc(l)}</span>`).join('')}
@@ -725,7 +734,7 @@ async function dayView(app, date) {
     ? ids
         .map((b) => {
           const when = b.meta ? dateLine(b.meta) : '';
-          return `<div class="rd-day-one"><p class="rd-day-book">${esc(b.meta ? b.meta.title : 'A book no longer here')}<span>${spoken(b.ms)}</span></p>${when ? `<p class="rd-day-dates">${esc(when)}</p>` : ''}</div>`;
+          return `<div class="rd-day-one"><p class="rd-day-book"><span class="rd-t" dir="auto">${esc(b.meta ? b.meta.title : 'A book no longer here')}</span><span class="rd-min">${spoken(b.ms)}</span></p>${when ? `<p class="rd-day-dates">${esc(when)}</p>` : ''}</div>`;
         })
         .join('')
     : `<p class="rd-quiet">Nothing recorded in a book that day.</p>`;

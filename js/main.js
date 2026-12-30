@@ -107,6 +107,95 @@ async function retryFailedFonts() {
 // with these you read on, or look closer: they don't call the bars over the text
 const READING_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'PageUp', 'PageDown', '+', '=', '-', '0', 'Control', 'Shift', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
+// ---------------------------------------------------------------- the timing page (?timing)
+// Nothing here runs unless the address asks for it: ?timing. It records what the device is doing while the app starts -
+// how long the shelf took to appear, every long task, and the frame times while the lamp flickers - and shows the record
+// as plain text with a button that copies it. It is an instrument for a phone that feels slow, not a feature.
+const timing = (() => {
+  if (!new URLSearchParams(location.search).has('timing')) return null;
+  const rec = {
+    at: new Date().toISOString(),
+    device: navigator.userAgent,
+    viewport: `${innerWidth}x${innerHeight} @${devicePixelRatio}`,
+    firstShelf: null,
+    tasks: [],
+    frames: null,
+  };
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) rec.tasks.push([Math.round(e.startTime), Math.round(e.duration)]);
+    }).observe({ entryTypes: ['longtask'] });
+  } catch {
+    rec.tasks = 'long tasks not reported by this browser';
+  }
+  return rec;
+})();
+
+/** After the shelf is up: how the frames go for a moment, then the record on screen. */
+function showTiming(rec, app) {
+  const t0 = performance.now();
+  let last = t0;
+  const deltas = [];
+  const tick = (t) => {
+    deltas.push(t - last);
+    last = t;
+    if (t - t0 < 2600) requestAnimationFrame(tick);
+    else finish();
+  };
+  requestAnimationFrame(tick);
+  const finish = () => {
+    const d = deltas.slice(1).sort((a, b) => a - b);
+    const q = (p) => (d.length ? +d[Math.min(d.length - 1, Math.floor(d.length * p))].toFixed(1) : 0);
+    // (a browser that pauses animation - a backgrounded tab, some in-app browsers - reports one huge gap: say nothing
+    // rather than something wrong)
+    rec.frames = d.length < 10 ? null : {
+      over2_6s: d.length,
+      p50: q(0.5),
+      p95: q(0.95),
+      worst: d.length ? +d[d.length - 1].toFixed(1) : 0,
+      over33ms: d.filter((x) => x > 33).length,
+    };
+    const lines = [
+      'Folio timing',
+      rec.at,
+      rec.device,
+      'viewport ' + rec.viewport,
+      'first shelf ' + (rec.firstShelf == null ? 'not reached' : rec.firstShelf + ' ms'),
+      'long tasks ' + (Array.isArray(rec.tasks) ? rec.tasks.length + (rec.tasks.length ? ': ' + rec.tasks.map(([a, b]) => a + '+' + b).join(' ') : '') : rec.tasks),
+      rec.frames
+        ? `frames over 2.6 s ${rec.frames.over2_6s}, middle ${rec.frames.p50} ms, 95th ${rec.frames.p95} ms, worst ${rec.frames.worst} ms, over 33 ms ${rec.frames.over33ms}`
+        : 'frames not measured (this browser paused them)',
+    ];
+    const text = lines.join('\n');
+    const box = document.createElement('div');
+    box.setAttribute('data-timing', '');
+    box.innerHTML = `<style>
+      [data-timing]{position:fixed;inset:auto 0 0 0;z-index:9999;background:#1a1917;color:#f4f4f0;padding:10px 12px 14px;
+        font:12px/1.45 ui-monospace,Menlo,monospace;max-height:52vh;overflow:auto;-webkit-text-size-adjust:100%}
+      [data-timing] pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit}
+      [data-timing] button{margin:8px 0 0;padding:8px 14px;border:1px solid #f4f4f0;border-radius:4px;background:#f4f4f0;
+        color:#1a1917;font:600 13px/1 system-ui,sans-serif}
+    </style><pre></pre><button type="button">Copy the record</button>`;
+    box.querySelector('pre').textContent = text;
+    const b = box.querySelector('button');
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        b.textContent = 'Copied';
+      } catch {
+        const r = document.createRange();
+        r.selectNodeContents(box.querySelector('pre'));
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        b.textContent = 'Selected: press Copy';
+      }
+    });
+    document.body.appendChild(box);
+    if (app) app.invalidate();
+  };
+}
+
 class App {
   constructor() {
     this.canvas = document.getElementById('stage');
@@ -171,6 +260,17 @@ class App {
     store.persist();
     autoSync(this); // her other device's books and ink, when it is set up and there is a connection
     requestAnimationFrame((t) => this.frame(t));
+    if (timing) {
+      const began = performance.now();
+      const wait = () => {
+        const up = this.lastRenderT && (this.shelf.entries.length || performance.now() - began > 4000);
+        if (up) {
+          timing.firstShelf = Math.round(performance.now());
+          showTiming(timing, this);
+        } else setTimeout(wait, 50);
+      };
+      wait();
+    }
     setTimeout(() => this.reader.warm(), 1500); // the open book's parts and shaders, before the first one opens
   }
 

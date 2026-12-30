@@ -212,6 +212,7 @@ export class InkUI {
 
   /** Filled for the tool in hand: one tap changes what it writes with, or lies under the print. */
   syncInkRow() {
+    requestAnimationFrame(() => this.placeToolName());
     const row = $('ink-row');
     if (!row) return;
     const tool = this.body.dataset.tool;
@@ -246,6 +247,29 @@ export class InkUI {
     return `${name}, ${inkSettings.markerColor(tool).name.toLowerCase()}`;
   }
 
+  /**
+   * Where the tool's name stands: above everything else at the foot of the page - the swatch row and the tray both -
+   * with a real gap, so it never sits under a control. Measured rather than guessed, because the swatch row comes and
+   * goes with the tool.
+   */
+  placeToolName() {
+    const said = document.getElementById('tool-name');
+    if (said) {
+      const row = document.getElementById('ink-row');
+      const tray = document.getElementById('tray');
+      const rowBox = row && !row.hidden && row.offsetHeight ? row.getBoundingClientRect() : null;
+      const trayBox = tray && !tray.hidden ? tray.getBoundingClientRect() : null;
+      const top = Math.min(rowBox ? rowBox.top : Infinity, trayBox ? trayBox.top : Infinity);
+      if (Number.isFinite(top)) said.style.bottom = `${Math.round(window.innerHeight - top + 10)}px`;
+    }
+    const mini = document.getElementById('tray-mini-name');
+    if (mini && !mini.hidden) {
+      const btn = document.getElementById('tray-mini');
+      const box = btn ? btn.getBoundingClientRect() : null;
+      if (box) mini.style.bottom = `${Math.round(window.innerHeight - box.top + 8)}px`;
+    }
+  }
+
   /** The tool's name on its own: Highlighter, not Highlighter, yellow. */
   shortName(tool) {
     const said = { pen: 'Pen', pencil: 'Pencil', yellow: 'Highlighter', ruler: 'Ruler', eraser: 'Eraser' };
@@ -266,6 +290,7 @@ export class InkUI {
       mini.textContent = tool ? this.shortName(tool) : '';
       mini.hidden = !tool;
     }
+    requestAnimationFrame(() => this.placeToolName());
 
     this.syncInkRow();
 

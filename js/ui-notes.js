@@ -84,7 +84,6 @@ export class NotesUI {
             <button type="button" data-size="s">Small</button><button type="button" data-size="m">Medium</button><button type="button" data-size="l">Large</button>
           </div>
           <div class="margin-ink" id="note-ink" role="group" aria-label="Ink colour" hidden></div>
-          <label class="margin-pick margin-point" id="note-point-row" hidden><input type="checkbox" id="note-point"><span>Arrow to a word</span></label>
         </div>
         <div class="note-voice">
           <button type="button" class="btn" id="note-rec">Record</button>
@@ -137,7 +136,7 @@ export class NotesUI {
         sizeRow.hidden = !handBox.checked;
         whereRow.hidden = !handBox.checked;
         if ($('note-ink')) $('note-ink').hidden = !handBox.checked;
-        if ($('note-point-row')) $('note-point-row').hidden = !handBox.checked;
+        if ($('note-point-row')) $('note-point-row').hidden = true; // (no arrow step: the note stays where she taps)
       });
       whereRow.addEventListener('click', (e) => {
         const b = e.target.closest('[data-where]');
@@ -430,7 +429,9 @@ export class NotesUI {
   noteOnPicked() {
     const r = this.app.reader;
     if (!r.picked) {
-      this.toast('Hold a word to pick a passage first', 2600);
+      // (the selection can be gone by the time the menu is open - the tap that opens it drops it - and telling her to go
+      //  back and pick the line again is the loop she called out. The note is written on the page she is at instead.)
+      this.noteOnPage();
       return;
     }
     const quote = r.pickedText();
@@ -591,7 +592,7 @@ export class NotesUI {
       // (a note on a page is written on it: the sheet opens with the writing already chosen, so what she types is on the
       // page as well as in the list; unticking the box keeps it in the list alone)
       hand: draft.hand == null ? true : !!draft.hand,
-      handSize: draft.handSize || 's',
+      handSize: draft.handSize || 'm',
       handC: draft.handC,
       handWhere: draft.handWhere || 'tap',
       handU: draft.handU,
@@ -631,9 +632,11 @@ export class NotesUI {
     if (box) {
       box.checked = !!d.hand;
       $('note-size').hidden = !d.hand;
-      $('note-where').hidden = !d.hand;
-      this.handSize = d.handSize || 's';
-      this.handWhere = d.handWhere || 'tap';
+      // (she writes where she taps, and the note stays there: no question about where it should go, and nothing that
+      //  moves it afterwards. The old where-row is left in the markup, always hidden, so this is one line to undo.)
+      $('note-where').hidden = true;
+      this.handSize = d.handSize || 'm';
+      this.handWhere = 'tap';
       this.handC = d.handC ? d.handC.slice() : this.handC || null;
       this.handPointer = d.id ? (d.handWhere === 'free' ? !!d.handPointer : null) : this.handPointer == null ? null : !!this.handPointer;
       if ($('note-ink')) {
@@ -641,7 +644,7 @@ export class NotesUI {
         const key = this.handC ? (INKS.find((i) => i[1].join() === this.handC.join()) || [])[0] : null;
         for (const x of $('note-ink').querySelectorAll('[data-ink]')) x.setAttribute('aria-pressed', String(!!key && x.dataset.ink === key));
       }
-      if ($('note-point-row')) $('note-point-row').hidden = !d.hand;
+      if ($('note-point-row')) $('note-point-row').hidden = true;
       this.handArrow = d.handArrow || null;
       if ($('note-point')) $('note-point').checked = !!d.handArrow || !!this.handPointer;
       for (const x of $('note-size').querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x.dataset.size === this.handSize));
@@ -960,6 +963,10 @@ export class NotesUI {
         if (e.target.closest('.n') && this.app.reader.isOpen) {
           this.closePanel();
           this.app.reader.goToPage(note.page);
+          // (her note is at a spot, not just a page: ring the spot once the page is there, so she lands on the words)
+          const u = note.handU ?? note.u;
+          const v = note.handV ?? note.v;
+          if (u != null && v != null) setTimeout(() => this.app.ui.flashSpot(note.page, u, v), 600);
           return;
         }
         this.openNote(note);

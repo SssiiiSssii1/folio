@@ -11,7 +11,9 @@ const FAMILY = '"Folio Hand","Folio Hand Arabic","Segoe Script","Snell Roundhand
 /** The em of the writing, as a fraction of the page's width. */
 import * as pen from './hand-pen.js';
 
-export const HAND_SIZES = { s: 0.019, m: 0.025, l: 0.033 };
+// How large the writing is, as a fraction of the page's width. These were a third smaller, and at that size a note in
+// the margin was a line of specks: a hand has to be readable at arm's length, whatever the margin's width.
+export const HAND_SIZES = { s: 0.026, m: 0.034, l: 0.045 };
 
 /** Where the writing sits across the page: the outer edge of the margin, and how far in from it the writing may reach. */
 export const HAND_EDGE = 0.972;

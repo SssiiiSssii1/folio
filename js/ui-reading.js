@@ -220,6 +220,43 @@ export class ReadingUI {
     }
   }
 
+  /**
+   * The covers in the calendar's cells: the same whole-cover drawing as the reading list, so nothing is cropped. A cell
+   * too narrow to hold one at a readable size falls back to the book's title and author in words, never to an empty
+   * cell. Nothing is drawn outside the cell: the covers are sized to what the cell actually has.
+   */
+  async paintMonthCovers(body) {
+    if (!body) return;
+    const app = this.app;
+    for (const slot of [...body.querySelectorAll('.rd-cell-cov[data-cov]')]) {
+      let list = [];
+      try {
+        list = JSON.parse(slot.dataset.cov) || [];
+      } catch {
+        list = [];
+      }
+      if (!list.length) continue;
+      const cell = slot.closest('.rd-cell');
+      const room = (cell ? cell.clientWidth : 44) - 8;
+      const w = Math.min(24, Math.max(13, Math.floor((room - 3 * (list.length - 1)) / list.length)));
+      if (room < 26) {
+        // (no room for a picture: the book says its name, with the author beside it)
+        const b = list[0];
+        slot.classList.add('as-text');
+        slot.innerHTML = `<span class="rd-cell-t" dir="auto">${esc(b.title)}</span>${b.by ? `<span class="rd-cell-a" dir="auto">${esc(b.by)}</span>` : ''}${list.length > 1 ? `<span class="rd-cell-t">+${list.length - 1}</span>` : ''}`;
+        continue;
+      }
+      for (const b of list) {
+        const meta = app.metas.find((m) => m.id === b.id) || { id: b.id, title: b.title, look: { coverMode: 'cloth' } };
+        const c = await coverPic(app, meta, meta.look || {}, w * 2, { fit: 'contain', aspect: w / Math.round(w * 1.42), paper: '#efe6d3' }).catch(() => null);
+        if (!c || !slot.isConnected) continue;
+        c.style.width = `${w}px`;
+        c.style.height = `${Math.round(w * 1.42)}px`;
+        slot.appendChild(c);
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ the page itself
   /**
    * The reading page, made as a page of a manuscript: a sheet of aged paper with a lapis and gold frame, a mihrab
@@ -337,6 +374,7 @@ export class ReadingUI {
        </div>`,
     );
     this.paintCovers(body, books.slice(0, 3));
+    this.paintMonthCovers(body);
     body.classList.add('rd-body');
     // the sheet opens at its head, so the week's candles are whole rather than cut off above the fold
     body.scrollTop = 0;
@@ -382,6 +420,15 @@ export class ReadingUI {
     body.addEventListener('click', (e) => {
       const step = e.target.closest('[data-step]');
       if (step) return put(goal() + +step.dataset.step);
+      const cov = e.target.closest('[data-covers-toggle]');
+      if (cov) {
+        setCovers(!coversOn());
+        const box = body.querySelector('.rd-month-in');
+        return monthView(app, this.calY, this.calM).then((html) => {
+          box.innerHTML = html;
+          this.paintMonthCovers(box);
+        });
+      }
       const pick = e.target.closest('[data-goal]');
       if (pick) return put(+pick.dataset.goal);
       if (e.target.closest('[data-act="close"]')) return this.closePanel();
@@ -397,6 +444,7 @@ export class ReadingUI {
         const box = body.querySelector('.rd-month-in');
         monthView(app, this.calY, this.calM).then((html) => {
           box.innerHTML = html;
+          this.paintMonthCovers(box);
         });
         return;
       }
@@ -647,6 +695,22 @@ function sprig(day, today) {
  * minutes read on it, and beneath the grid the days written out in full, each with the book or the two or three books
  * she read in it that day. The month turns a month at a time, and never past today.
  */
+// (the calendar's own switch: covers of the day's books, for the days that hold more than a quarter of an hour)
+const COVERS_KEY = 'folio-calendar-covers';
+const coversOn = () => {
+  try {
+    return localStorage.getItem(COVERS_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const setCovers = (on) => {
+  try {
+    localStorage.setItem(COVERS_KEY, on ? '1' : '0');
+  } catch {}
+};
+const COVER_MIN_MS = 15 * 60000;
+
 /**
  * The minutes and the title kept for one book on one day. A day's record has held the minutes alone since before the
  * title was written down, so both shapes are read here: a number is minutes with no name remembered, an object is the
@@ -687,6 +751,7 @@ async function monthView(app, y, m) {
   let readDays = 0;
   let totalMs = 0;
   const written = [];
+  const on = coversOn();
   for (let d = 1; d <= last.getDate(); d++) {
     const date = `${prefix}${String(d).padStart(2, '0')}`;
     const rec = byDate.get(date);
@@ -702,9 +767,13 @@ async function monthView(app, y, m) {
       written.push({ d, books });
     }
     const said = read ? `${mins} ${mins === 1 ? 'minute' : 'minutes'}` : 'nothing read';
-    cells.push(`<button type="button" class="rd-cell${read ? ' read' : ''}${date === today ? ' today' : ''}" data-day="${date}" aria-label="${d} ${esc(name.split(' ')[0])}, ${said}">
+    // (a book counts for the calendar once it has held her a quarter of an hour that day)
+    const long = books.filter((b) => b.ms >= COVER_MIN_MS && (b.meta || b.title)).slice(0, 3);
+    const withCovers = on && long.length ? long : null;
+    cells.push(`<button type="button" class="rd-cell${read ? ' read' : ''}${date === today ? ' today' : ''}${withCovers ? ' has-cov' : ''}" data-day="${date}" aria-label="${d} ${esc(name.split(' ')[0])}, ${said}${withCovers ? `, ${withCovers.length} book${withCovers.length === 1 ? '' : 's'} over a quarter of an hour` : ''}">
       <span class="rd-cell-n">${d}</span>
       <span class="rd-cell-m">${read ? `<i aria-hidden="true"></i>${mins}` : ''}</span>
+      ${withCovers ? `<span class="rd-cell-cov" data-cov="${esc(JSON.stringify(long.map((b) => ({ id: b.id, title: (b.meta && b.meta.title) || b.title, by: (b.meta && b.meta.author) || '' }))))}"></span>` : ''}
     </button>`);
   }
   // the grid is ruled to its last row, as a ledger page is: the days the month does not have are ruled too
@@ -727,7 +796,10 @@ async function monthView(app, y, m) {
         })
         .join('')
     : '';
-  return `<div class="rd-month-head">
+  return `<div class="rd-covers-row">
+      <button type="button" class="rd-covers" data-covers-toggle aria-pressed="${on ? 'true' : 'false'}"><span class="rd-covers-tick" aria-hidden="true"></span>Covers of the books I read</button>
+    </div>
+    <div class="rd-month-head">
       <button type="button" class="rd-step" data-month-step="-1" aria-label="The month before">${CHEVRON('M9 3 L3.2 10 L9 17')}</button>
       <p class="rd-month-when">${esc(name)}</p>
       <button type="button" class="rd-step" data-month-step="1" aria-label="The month after"${thisMonth ? ' disabled' : ''}>${CHEVRON('M3 3 L8.8 10 L3 17')}</button>

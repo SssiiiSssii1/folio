@@ -112,7 +112,20 @@ export class Gestures {
       if (this.drawing && this.drawing.mode === 'follow') this.followEnd(false);
       if (this.gesture && this.gesture.mode === 'catch') this.brakeAll(false);
       // a note already in the hand stays in it: two fingers then make it bigger, smaller or turned
-      const shaping = !!(this.drawing && this.drawing.mode === 'move' && this.ink.moving);
+      let shaping = !!(this.drawing && this.drawing.mode === 'move' && this.ink.moving);
+      // (two fingers on a note pick it up whatever tool is in the hand: two fingers never draw)
+      if (!shaping) {
+        const [fa, fb] = [...this.pointers.values()];
+        for (const q of [fa, fb, { x: (fa.x + fb.x) / 2, y: (fa.y + fb.y) / 2 }]) {
+          const h = this.hitPage(q.x, q.y);
+          if (h && this.ink.grab(h.page, h.u, h.v)) {
+            if (this.drawing) { this.ink.cancel(); this.drawing = null; }
+            this.app.ui.writing();
+            shaping = true;
+            break;
+          }
+        }
+      }
       if (this.drawing && !shaping) {
         this.ink.cancel();
         this.drawing = null;

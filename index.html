@@ -117,6 +117,14 @@ body[data-night] #panel:not([data-manuscript]) .panel-body {
   letter-spacing: 0.02em;
   color: rgba(36, 31, 28, 0.62);
 }
+/* On dark paper the panel's small print has to be light too: the captions under the paper swatches and the readings
+   beside the sliders were inked for cream paper and vanished on the night panel. */
+body[data-night] #panel:not([data-manuscript]) small {
+  color: rgba(244, 244, 240, 0.72);
+}
+body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
+  color: rgba(244, 244, 240, 0.66);
+}
 /* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
 #panel .rd-hm input {
   width: 3.4em;

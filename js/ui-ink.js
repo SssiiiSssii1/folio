@@ -196,6 +196,13 @@ export class InkUI {
     const row = $('ink-row');
     if (!row) return;
     row.addEventListener('click', (e) => {
+      // (the last square opens the tool's own colours - the whole chart of them - so the grid is one tap from the tray,
+      //  and the few in the row are only the quick ones)
+      if (e.target.closest('[data-more]')) {
+        const t = this.body.dataset.tool;
+        if (t) this.toolSettings(t);
+        return;
+      }
       const b = e.target.closest('[data-ink]');
       if (!b) return;
       const tool = this.body.dataset.tool;
@@ -232,7 +239,7 @@ export class InkUI {
           (c) =>
             `<button type="button" class="swatch" data-ink="${c.id}" aria-label="${c.name}" title="${c.name}" style="--ink:${kind === 'marker' ? c.ui : css(c.rgb)}"></button>`,
         )
-        .join('');
+        .join('') + `<button type="button" class="swatch more" data-more="1" aria-label="All the colours" title="All the colours">${ICON.pages}</button>`;
     }
     row.setAttribute('aria-label', kind === 'pen' ? 'Ink colour' : 'Highlighter colour');
     row.hidden = false;

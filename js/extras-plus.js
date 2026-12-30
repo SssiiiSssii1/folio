@@ -89,13 +89,14 @@ export function mountExtrasPlus() {
   bar.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9998;display:flex;flex-direction:column-reverse;align-items:flex-start;gap:6px';
   const btn = (label, fn) => {
     const b = document.createElement('button');
+    b.dataset.i18n = label;
     b.textContent = label;
     b.style.cssText = 'padding:7px 10px;border-radius:999px;border:1px solid rgba(43,33,24,.35);background:rgba(247,243,234,.92);cursor:pointer;font:13px Georgia,serif';
     b.onclick = fn;
     bar.append(b);
   };
-  btn('Export notes', async () => { const n = await exportNotesMarkdown(); panel('Notes exported', `<p>${n} note(s) saved as folio-notes.md</p>`); });
-  btn('Search all books', () => {
+  btn('exportNotes', async () => { const n = await exportNotesMarkdown(); panel('Notes exported', `<p>${n} note(s) saved as folio-notes.md</p>`); });
+  btn('search', () => {
     const el = panel('Search all books', '<input id="extras-q" placeholder="Word or phrase…" style="width:100%;padding:8px;box-sizing:border-box"><div id="extras-results" style="margin-top:10px"></div>');
     const input = el.querySelector('#extras-q');
     input.focus();
@@ -110,7 +111,7 @@ export function mountExtrasPlus() {
       }, 250);
     };
   });
-  btn('Focus', () => {
+  btn('focus', () => {
     document.body.classList.toggle('folio-focus');
     let style = document.getElementById('folio-focus-style');
     if (!style) {
@@ -228,6 +229,7 @@ function mountMore() {
   });
   (document.getElementById('extras-items') || bar).append(wrap);
   applyLang();
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   const last = +localStorage.getItem('folio-last-backup') || 0;
   if (Date.now() - last > 7 * 86400000) setTimeout(() => panel(t('backup'), `<p>${lang === 'ar' ? 'مر أسبوع منذ آخر نسخة احتياطية.' : 'A week since your last backup.'}</p>`), 3000);
   addEventListener('keydown', (e) => {

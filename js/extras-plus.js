@@ -116,7 +116,7 @@ export function mountExtrasPlus() {
     if (!style) {
       style = document.createElement('style');
       style.id = 'folio-focus-style';
-      style.textContent = 'body.folio-focus header,body.folio-focus nav{opacity:0;pointer-events:none;transition:opacity .3s}';
+      style.textContent = 'body.folio-focus header,body.folio-focus nav,body.folio-focus #extras-plus-bar{opacity:.12;transition:opacity .3s}body.folio-focus #extras-plus-bar:hover{opacity:1}body.folio-focus::after{content:"Focus — press F or tap Focus again to exit";position:fixed;top:12px;left:50%;transform:translateX(-50%);background:rgba(43,33,24,.85);color:#f7f3ea;padding:6px 14px;border-radius:999px;font:13px Georgia,serif;z-index:10001}';
       document.head.append(style);
     }
   });

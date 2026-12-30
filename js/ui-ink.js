@@ -353,6 +353,7 @@ export class InkUI {
     const rgb = this.inkRgb(tool);
     const pop = $('ink-pop');
     pop.setAttribute('aria-label', NAMES[kind]);
+    const name = `<p class="ip-name">${NAMES[kind]}</p>`;
     const reset = `<button type="button" class="ib" data-reset="1" aria-label="As it came" title="As it came" style="min-width:40px;height:40px">${ICON.reset}</button>`;
     const kept = inkSettings.palette;
     const now = inkSettings.rgbOf(tool);
@@ -361,6 +362,7 @@ export class InkUI {
     if (kind === 'marker') {
       const onGrid = RANGE.some(same);
       pop.innerHTML = [
+        name,
         '<canvas id="ip-preview" aria-hidden="true"></canvas>',
         `<div class="hl-five" role="radiogroup" aria-label="The five washes">${MARKER_COLORS.slice(0, 5)
           .map((c) => `<button type="button" role="radio" class="hl-dot" data-color="${c.id}" aria-checked="${!st.rgb && c.id === st.color}" aria-label="${c.name}" title="${c.name}" style="--wash:${c.ui}"></button>`)
@@ -377,6 +379,7 @@ export class InkUI {
       return;
     }
     pop.innerHTML = [
+      name,
       '<canvas id="ip-preview" aria-hidden="true"></canvas>',
       kind === 'eraser' ? '' : `<div class="range" role="group" aria-label="Every colour">${RANGE.map((c) => `<button type="button" class="pig" data-pigment="${c.rgb.join(',')}" aria-label="${c.name}" title="${c.name}"${same(c) ? ' aria-pressed="true"' : ''} style="--pig:${css(c.rgb)}"></button>`).join('')}</div>`,
       kind === 'eraser' ? '' : `<div class="keep" role="group" aria-label="Your colours"><span class="k">Kept</span>${kept
@@ -412,6 +415,25 @@ export class InkUI {
     }
     this.drawInkPreview();
     this.placePop();
+    this.clearOfRow();
+  }
+
+  /** The panel's foot just clear of the colour row: by measurement, once the row has taken its place, because its
+   *  top is not settled at the moment the panel is built. */
+  clearOfRow() {
+    requestAnimationFrame(() => {
+      const p = $('ink-pop');
+      if (!p || p.hidden) return;
+      const row = $('ink-row');
+      const tray = $('tray');
+      const tops = [];
+      if (row && !row.hidden && row.offsetHeight) tops.push(row.getBoundingClientRect().top);
+      if (tray && !tray.hidden) tops.push(tray.getBoundingClientRect().top);
+      if (!tops.length) return;
+      const foot = Math.min(...tops);
+      p.style.bottom = 'auto';
+      p.style.top = `${Math.round(foot - p.getBoundingClientRect().height - 8)}px`;
+    });
   }
 
   drawInkPreview() {
@@ -428,15 +450,17 @@ export class InkUI {
     x.fillStyle = '#eeedea';
     x.fillRect(0, 0, W, H);
     const kind = TOOL_KIND[tool] || 'eraser';
-    const page = Math.min(700, window.innerWidth * share) * dpr;
-    const lh = 0.0118 * page * 1.62;
+    // (the sample is the page itself: print at the size the page prints, and the ink at the thickness it lies at
+    //  there, so what the panel shows is what she will get, not a bigger drawing of it)
+    const page = print ? window.innerWidth * dpr : Math.min(700, window.innerWidth * share) * dpr;
+    const lh = print ? 15 * 1.62 * dpr : 0.0118 * page * 1.62;
     if (print) {
-      // a few lines of words, to see the ink over print
-      x.font = `${(0.0225 * page).toFixed(1)}px "Folio Serif", Georgia, serif`;
+      // two lines of words, and the wash along the second of them
+      x.font = `${(15 * dpr).toFixed(1)}px "Folio Serif", Georgia, serif`;
       x.fillStyle = 'rgba(38,34,30,0.82)';
       x.textBaseline = 'middle';
-      const LINES = ['μῆνιν ἄειδε θεὰ Πηληϊάδεω Ἀχιλῆος', 'οὐλομένην, ἣ μυρί’ Ἀχαιοῖς ἄλγε’ ἔθηκε,', 'πολλὰς δ’ ἰφθίμους ψυχὰς Ἄϊδι προΐαψεν'];
-      LINES.forEach((t, i) => x.fillText(t, W * 0.045, H / 2 + (i - 1) * lh * 1.7));
+      const LINES = ['In the margin she wrote a single word,', 'and the word outlived the sentence.'];
+      LINES.forEach((t, i) => x.fillText(t, W * 0.04, H / 2 + (i - 0.5) * lh));
     }
     if (kind === 'eraser') {
       x.strokeStyle = 'rgba(25,23,21,0.7)';
@@ -448,13 +472,36 @@ export class InkUI {
       x.stroke();
       return;
     }
+    if (print && kind === 'marker') {
+      // a wash along the second line, as the page has it: the ink's own strength, laid over the words
+      const [r, g, b] = inkSettings.rgbOf(tool);
+      const line = 'and the word outlived the sentence.';
+      const tw = x.measureText(line).width;
+      const y = H / 2 + lh * 0.5;
+      x.save();
+      x.globalCompositeOperation = 'multiply';
+      x.globalAlpha = inkSettings.alphaOf(tool);
+      x.fillStyle = `rgb(${r},${g},${b})`;
+      const x0 = W * 0.04 - lh * 0.12;
+      const x1 = W * 0.04 + tw + lh * 0.12;
+      const hh = lh * 0.92;
+      x.beginPath();
+      x.roundRect ? x.roundRect(x0, y - hh / 2, x1 - x0, hh, hh * 0.18) : x.rect(x0, y - hh / 2, x1 - x0, hh);
+      x.fill();
+      x.restore();
+      return;
+    }
     const s = makeStroke(tool);
     const sens = inkSettings.get(tool).pressure;
     const turns = print ? 3.2 : 5;
     for (let i = 0; i <= 110; i++) {
       const t = i / 110;
       const px = W * (0.07 + 0.86 * t);
-      const py = kind === 'marker' ? H / 2 + Math.sin(t * 7) * lh * 0.05 : H * (0.5 + 0.25 * Math.sin(t * Math.PI * turns));
+      const py = print
+        ? H / 2 + (kind === 'marker' ? lh * 0.5 : 0)
+        : kind === 'marker'
+          ? H / 2 + Math.sin(t * 7) * lh * 0.05
+          : H * (0.5 + 0.25 * Math.sin(t * Math.PI * turns));
       // as a Pencil writes: light in, firm through the middle, lifting off
       const f = pointFactors(tool, 0.06 + 0.5 * Math.sin(Math.PI * clamp(t * 1.15, 0, 1)), sens);
       s.pts.push(px / page, py / page);

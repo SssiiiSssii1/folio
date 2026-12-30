@@ -183,8 +183,13 @@ export class Clock {
       this.ms += dt;
       this.lastReadAt = now;
       this.dirty = true;
-      const id = this.app.reader.meta.id;
-      this.books[id] = (this.books[id] || 0) + dt;
+      const meta = this.app.reader.meta;
+      const id = meta.id;
+      // (the title is written down with the minutes: the log is a record of what she read, so a book that later leaves
+      //  the library still reads by its own name on the day she read it)
+      const was = this.books[id];
+      const before = typeof was === 'number' ? was : (was && was.ms) || 0;
+      this.books[id] = { ms: before + dt, title: (was && was.title) || meta.title || '' };
       this.dateTheBook(this.app.reader.meta);
     }
     if (this.dirty && now - (this.savedAt || 0) > SAVE_EVERY) this.flush();

@@ -11,6 +11,7 @@ import { ICON } from './icons.js';
 import { $, esc } from './ui-common.js';
 import { coverPic } from './ui-pictures.js';
 import { status as statusOf } from './arrange.js';
+import { apple1, apple2, apple3, apple4, apple5, candle_lit, candle_unlit } from './garden-art.js';
 import { CUT_WORDS, cutOff, dateLine, dayKey, daysLeft, goal, setGoal, shortDay, spoken, streak, week, progressOf, weekday } from './reading.js';
 import { readExport, planImport } from './goodreads.js';
 import { pourIfDue } from './teapot.js';
@@ -244,8 +245,8 @@ export class ReadingUI {
            <p class="rd-k">The run</p>
            ${
              run.days === 0 && run.best > 0
-               ? `<div class="rd-mark-box"><div class="rd-tulip wilted">${tulip(0, true)}</div><p class="rd-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
-               : `<div class="rd-run-in"><p class="rd-line"><b>${run.days}</b> ${run.days === 1 ? 'day' : 'days'} running<span class="rd-dot">·</span>best ${run.best}</p><div class="rd-tulip">${tulip(run.days)}</div></div>`
+               ? `<div class="rd-mark-box"><div class="rd-candles">${candles(0)}</div><p class="rd-say"><b>${esc(CAT_SAYS.big)}</b><span>${esc(CAT_SAYS.small)}</span></p></div>`
+               : `<div class="rd-run-in"><p class="rd-line"><b>${run.days}</b> ${run.days === 1 ? 'day' : 'days'} running<span class="rd-dot">·</span>best ${run.best}</p><div class="rd-candles">${candles(run.days)}</div></div>`
            }
          </section>
          <section class="rd-sec rd-aim" role="group" aria-label="A day's reading">
@@ -265,6 +266,7 @@ export class ReadingUI {
                      const began = b.startedAt || b.openedAt;
                      const when = began ? `Started ${esc(shortDay(began))}` : 'Not begun yet';
                      return `<div class="rd-book">
+                       <img class="rd-apple" src="${APPLES[appleStage(p.percent) - 1]}" alt="" width="400" height="400" draggable="false">
                        <p class="rd-book-t">${esc(b.title)}</p>
                        <p class="rd-book-a">${p.percent} per cent${b.author ? ` · ${esc(b.author)}` : ''}</p>
                        <div class="rd-rule" aria-hidden="true"><i style="width:${p.percent}%"></i></div>
@@ -579,30 +581,40 @@ function head(kind, tint) {
   }
 }
 
-/** One day of the week as a plant: a seed if she did not read, a flower grown by the minutes if she did. */
+/** The run, as candles: one lit for each day she has read in a row, and a cap where the holders would crowd. */
+function candles(days) {
+  const n = Math.max(0, Math.min(10, days | 0));
+  const more = days > 10 ? `<span class="rd-candles-more">+${days - 10}</span>` : '';
+  return `${Array.from({ length: n }, () => `<img src="${candle_lit}" alt="" width="117" height="240" draggable="false">`).join('')}${more}`;
+}
+
+/**
+ * Which apple a book has eaten: the whole apple at the start, a bite at a quarter, half at the middle, nearly gone at
+ * three quarters, and the core when she has finished it. The five are one frame, so the apple does not jump or change
+ * size as it is eaten.
+ */
+const APPLES = [apple1, apple2, apple3, apple4, apple5];
+
+function appleStage(percent) {
+  const p = Math.max(0, Math.min(100, percent || 0));
+  if (p >= 100) return 5;
+  if (p >= 75) return 4;
+  if (p >= 50) return 3;
+  if (p >= 25) return 2;
+  return 1;
+}
+
+/**
+ * One day of the week as a candle: lit for a day she read, unlit for a day she did not. The two pictures are the same
+ * object from the same camera, so a lit candle and an unlit one stand in the same place and nothing shifts.
+ */
 function sprig(day, today) {
   const mins = Math.round((day.ms || 0) / 60000);
   const read = mins >= 1;
-  const grew = Math.min(1, Math.max(0.3, mins / 45)); // (forty-five minutes and more stands at full height)
-  const bookId = Object.entries(day.books || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const kind = flowerOf(bookId);
-  const tint = '#5d7a46';
-  const top = 60 - grew * 30; // the head sits higher the more she read
   const when = new Date(`${day.date}T12:00:00`);
   const said = `${when.toLocaleDateString(undefined, { weekday: 'long' })}, ${read ? `${mins} ${mins === 1 ? 'minute' : 'minutes'} read` : 'nothing read'}${today ? ', today' : ''}`;
   return `<button type="button" class="ms-sprig${read ? ' grown' : ''}${today ? ' today' : ''}" data-day="${day.date}" aria-label="${said}, open the day">
-    <svg viewBox="0 0 44 76" focusable="false" aria-hidden="true">
-      ${read ? `<path d="M22 74 C20 ${top + 18} 24 ${top + 8} 22 ${top + 2}" fill="none" stroke="${tint}" stroke-width="2.2" stroke-linecap="round"/>` : ''}
-      <path d="M8 74 H36" stroke="#a8823c" stroke-width="1.1" opacity=".55"/>
-      ${
-        read
-          ? `<path d="M22 ${top + 26} C14 ${top + 22} 11 ${top + 15} 12 ${top + 8} C18 ${top + 13} 21 ${top + 19} 22 ${top + 26} Z" fill="#79955c" stroke="#4f6a3a" stroke-width=".6"/>
-             <path d="M22 ${top + 34} C30 ${top + 30} 33 ${top + 23} 32 ${top + 16} C26 ${top + 21} 23 ${top + 27} 22 ${top + 34} Z" fill="#79955c" stroke="#4f6a3a" stroke-width=".6"/>
-             <g transform="translate(22 ${top})">${head(kind, tint)}</g>`
-          : `<path d="M22 74 C22 70 20 67 18 65 C22 66 24 69 24 74 Z" fill="#8a7a63" opacity=".8"/>
-             <ellipse cx="22" cy="70" rx="4" ry="2.6" fill="#8a6a3a" opacity=".55"/>`
-      }
-    </svg>
+    <img src="${read ? candle_lit : candle_unlit}" alt="" width="117" height="240" draggable="false">
     <span class="ms-day">${when.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
   </button>`;
 }

@@ -246,10 +246,26 @@ export class InkUI {
     return `${name}, ${inkSettings.markerColor(tool).name.toLowerCase()}`;
   }
 
+  /** The tool's name on its own: Highlighter, not Highlighter, yellow. */
+  shortName(tool) {
+    const said = { pen: 'Pen', pencil: 'Pencil', yellow: 'Highlighter', ruler: 'Ruler', eraser: 'Eraser' };
+    return said[tool] || tool;
+  }
+
   syncTools(tool) {
     if (tool) this.body.dataset.tool = tool;
     else delete this.body.dataset.tool;
     for (const b of this.tools) b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
+
+    // what is in her hand, in words: a pencil and a highlighter make very different marks, and a wrong tap should be
+    // visible at a glance rather than looking like a bad highlight
+    const said = document.getElementById('tool-name');
+    if (said) said.textContent = tool ? this.shortName(tool) : 'Your hand';
+    const mini = document.getElementById('tray-mini-name');
+    if (mini) {
+      mini.textContent = tool ? this.shortName(tool) : '';
+      mini.hidden = !tool;
+    }
 
     this.syncInkRow();
 

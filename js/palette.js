@@ -14,6 +14,7 @@ export const WALLS = [
 const wall = (key) => WALLS.find((w) => w.key === key && w.bg) || WALLS[0];
 const CREAM = new THREE.Color('#f3e8d3');
 const hex = (c) => '#' + c.getHexString();
+const bytes = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
 export class Palette {
   constructor() {
@@ -72,6 +73,17 @@ export class Palette {
     const { body } = document;
     body.style.setProperty('--bg', bg);
     body.style.setProperty('--fg', fg);
+    // The greys and the sheet are mixed from these two by hand as well as by color-mix(): a phone whose engine has
+    // no color-mix() would otherwise be left with every derived colour invalid, and every panel would turn to glass.
+    const [br, bg2, bb] = bytes(bg);
+    const [fr, fg2, fb] = bytes(fg);
+    body.style.setProperty('--fg-rgb', `${fr}, ${fg2}, ${fb}`);
+    const dim = this.theme === 'dark' || this.theme === 'color' || this.night;
+    const mix = (a, b, p) => a.map((v, i) => Math.round(v * p + b[i] * (1 - p)));
+    const panel = this.night ? mix([br, bg2, bb], [0x15, 0x12, 0x0e], 0.26) : mix([br, bg2, bb], [255, 255, 255], dim ? 0.87 : 0.2);
+    body.style.setProperty('--panel', `rgb(${panel.join(', ')})`);
+    body.style.setProperty('--panel-rgb', panel.join(', '));
+    body.style.setProperty('--raised', dim ? `rgb(${mix([fr, fg2, fb], panel, 0.24).join(', ')})` : '#fff');
     if (this.night) body.dataset.night = '';
     else delete body.dataset.night;
     this.bg.set(bg); // (exactly as the page shows it)

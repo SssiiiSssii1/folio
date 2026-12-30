@@ -11,9 +11,12 @@ const FAMILY = '"Folio Hand","Folio Hand Arabic","Segoe Script","Snell Roundhand
 /** The em of the writing, as a fraction of the page's width. */
 import * as pen from './hand-pen.js';
 
-// How large the writing is, as a fraction of the page's width. These were a third smaller, and at that size a note in
-// the margin was a line of specks: a hand has to be readable at arm's length, whatever the margin's width.
-export const HAND_SIZES = { s: 0.026, m: 0.034, l: 0.045 };
+export const HAND_SIZES = { s: 0.019, m: 0.025, l: 0.033 };
+// A hand has to be readable at arm's length, whatever the margin's width, and at these fractions a note in the margin
+// came out a line of specks. The scale is applied where the writing is laid out rather than to the fractions, so every
+// note grows - the ones she has already written as well as the ones she writes next, since a note keeps only which size
+// she chose, never the numbers.
+export const HAND_BIGGER = 1.4;
 
 /** Where the writing sits across the page: the outer edge of the margin, and how far in from it the writing may reach. */
 export const HAND_EDGE = 0.972;
@@ -115,7 +118,7 @@ export function plan(stroke, aspect) {
   const Hc = CANON / a;
   const ctx = measurer();
   const padTop = HAND_TOP * Hc;
-  let em = size * CANON;
+  let em = size * CANON * HAND_BIGGER;
   let lines = [];
   let lineH = em * LINE;
   let perCol = 1;
@@ -139,7 +142,7 @@ export function plan(stroke, aspect) {
     if (where === 'free') {
       if (lines.length * lineH <= Hc * 0.94) break;
     } else if (Math.ceil(lines.length / perCol) <= maxCols) break;
-    if (em <= size * CANON * 0.6) break;
+    if (em <= size * CANON * HAND_BIGGER * 0.74) break;
     em *= 0.9;
   }
   let shown = lines.length;

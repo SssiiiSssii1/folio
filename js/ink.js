@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import * as store from './store.js';
 
-import { drawHand } from './hand.js';
+import { drawHand, plan } from './hand.js';
 
 import { notesOn } from './textmarks.js';
 
@@ -654,6 +654,44 @@ export class InkLayer {
     this.save(page);
   }
 
+  /** The note drawn on this page whose block of writing the point falls in (her notes live in `hand`), or null. */
+  handNoteAt(page, u, v) {
+    const list = this.hand.get(page) || [];
+    const a = this.aspect || 0.72;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      if (!s || !s.text || typeof s.u !== 'number') continue;
+      const p = plan(s, a);
+      const w = Math.max(0.02, p.blockW || 0.2);
+      const h = Math.max(0.02, p.blockH || 0.06);
+      const u0 = s.where === 'free' || p.flat ? s.u : Math.min(s.u, s.u - w);
+      const v0 = s.v;
+      if (u >= u0 - 0.012 && u <= u0 + w + 0.012 && v >= v0 - 0.012 && v <= v0 + h + 0.012) return s;
+    }
+    return null;
+  }
+
+  /** The written note whose own block of writing the point falls in: its strokes, or null. (A note is one anchor and a
+   *  block of writing, so it is picked up by the block, not by the thin line of its anchor point.) */
+  noteBlockAt(page, u, v) {
+    const list = this.marks.get(page) || [];
+    const a = this.aspect || 0.72;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      if (!s || !s.text || typeof s.u !== 'number') continue;
+      const p = plan(s, a);
+      const w = Math.max(0.02, p.blockW || 0.2);
+      const h = Math.max(0.02, p.blockH || 0.06);
+      const u0 = s.where === 'free' || p.flat ? s.u : Math.min(s.u, s.u - w);
+      const v0 = s.v;
+      if (u >= u0 - 0.012 && u <= u0 + w + 0.012 && v >= v0 - 0.012 && v <= v0 + h + 0.012) {
+        const all = s.n ? list.filter((x) => x.n === s.n) : [s];
+        return all.length ? all : [s];
+      }
+    }
+    return null;
+  }
+
   /** The typed note under a finger (note.js): its strokes, the first with the words; or null. */
   noteAt(page, u, v) {
     const list = this.marks.get(page) || [];
@@ -670,8 +708,15 @@ export class InkLayer {
     const list = this.marks.get(page) || [];
     const a = this.aspect;
     const hit = list.findLast((s) => s.pts && s.pts.length > 3 && hitStroke(s, u, v / a, 0.016, a));
-    if (!hit) return false;
-    const group = hit.n ? list.filter((s) => s.n === hit.n) : [hit];
+    // (a note she wrote is a block of writing with one anchor point, so the block itself is what the finger takes hold of)
+    const group = hit ? (hit.n ? list.filter((s) => s.n === hit.n) : [hit]) : this.noteBlockAt(page, u, v);
+    if (!group || !group.length) {
+      // one of her written notes: it is not a page mark but her own writing, so it is carried and shaped on its own
+      const note = this.handNoteAt(page, u, v);
+      if (!note) return false;
+      this.moving = { page, u, v, moved: 0, kind: 'note', noteId: note.note || '', group: [note], was: [{ ...note, pts: note.pts.slice() }] };
+      return true;
+    }
     this.moving = {
       page,
       u,
@@ -702,6 +747,12 @@ export class InkLayer {
       if (s.txt) {
         s.txt.x = round4(s.txt.x + du);
         s.txt.y = round4(s.txt.y + dv);
+      }
+      if (s.text && typeof M.was[i].u === 'number') {
+        // a note stands at its own anchor: the anchor travels with the finger, and the writing with it
+        s.u = round4(M.was[i].u + du);
+        s.v = round4(M.was[i].v + dv);
+        if (s.pts.length >= 2) { s.pts[0] = s.u; s.pts[1] = s.v; }
       }
     });
     const l = this.layers.get(M.page);
@@ -742,6 +793,13 @@ export class InkLayer {
         s.pts[j + 1] = round4(M.c.v + (dx * sin + dy * cos) / a);
       }
       if (typeof M.was[i].w === 'number') s.w = round5(M.was[i].w * k);
+      if (s.text && typeof M.was[i].u === 'number') {
+        const ax = (M.was[i].u - M.c.u) * k;
+        const ay = (M.was[i].v - M.c.v) * a * k;
+        s.u = round4(M.c.u + ax * cos - ay * sin);
+        s.v = round4(M.c.v + (ax * sin + ay * cos) / a);
+        if (s.pts.length >= 2) { s.pts[0] = s.u; s.pts[1] = s.v; }
+      }
       if (s.txt && M.was[i].txt) {
         const dx = (M.was[i].txt.x - M.c.u) * k;
         const dy = (M.was[i].txt.y - M.c.v) * a * k;
@@ -760,11 +818,30 @@ export class InkLayer {
     const M = this.moving;
     this.moving = null;
     if (!M) return;
+    if (M.kind === 'note') {
+      const s = M.group[0];
+      const was = M.was[0];
+      if (M.moved < 0.002) {
+        s.u = was.u; s.v = was.v; s.w = was.w;
+        if (s.pts.length >= 2) { s.pts[0] = s.u; s.pts[1] = s.v; }
+        const l0 = this.layers.get(M.page);
+        if (l0) l0.baseDirty = true;
+        this.invalidate(M.page);
+        return;
+      }
+      if (this.onNotePosed) this.onNotePosed(M.noteId, { u: s.u, v: s.v, w: s.w });
+      this.last = { page: M.page, at: performance.now() };
+      const l = this.layers.get(M.page);
+      if (l) l.baseDirty = true;
+      this.invalidate(M.page);
+      return;
+    }
     if (M.moved < 0.002) {
       // (a touch, not a carry: put it back exactly as it was)
       M.group.forEach((s, i) => {
         s.pts = M.was[i].pts.slice();
         if (s.txt && M.was[i].txt) { s.txt.x = M.was[i].txt.x; s.txt.y = M.was[i].txt.y; }
+        if (s.text && typeof M.was[i].u === 'number') { s.u = M.was[i].u; s.v = M.was[i].v; if (typeof M.was[i].w === 'number') s.w = M.was[i].w; }
       });
     } else {
       this.did({ type: 'swap', page: M.page, was: M.was, strokes: M.group });

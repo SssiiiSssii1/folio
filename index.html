@@ -88,6 +88,29 @@ body[data-night] #panel:not([data-manuscript]) .panel-head,
 body[data-night] #panel:not([data-manuscript]) .panel-body {
   color: #f4f4f0;
 }
+/* a day's line: the title takes the room, the minutes stand at the line's own trailing edge, and an Arabic title
+   cannot swallow a Latin "2 min" */
+.rd .rd-day-book {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.rd .rd-day-book .rd-t {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rd .rd-day-book .rd-min,
+.rd .rd-month-what i.rd-min {
+  flex: 0 0 auto;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+.rd .rd-month-what i.rd-min::before {
+  content: "\2009";
+}
+.rd .rd-step svg {
+  display: block;
+}
 </style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->

@@ -130,6 +130,30 @@ body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   bottom: auto;
   max-height: calc(100% - var(--t) - var(--b) - 19px);
 }
+/* the strip over the finds: earlier ones, where you are in them, the next one */
+#f-finds .finds-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 6px;
+  background: var(--panel);
+}
+#f-finds .finds-nav .btn {
+  width: auto;
+  min-width: 46px;
+  padding: 0 10px;
+}
+#f-finds .finds-nav .sp {
+  flex: 1;
+}
+#f-finds .finds-at {
+  font: italic 400 13px/1 'Folio Serif', Georgia, serif;
+  color: var(--text2, rgba(36, 31, 28, 0.6));
+}
 /* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
 #panel .rd-hm input {
   width: 3.4em;

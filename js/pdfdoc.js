@@ -203,6 +203,36 @@ export const renderQueue = new RenderQueue();
  * the page's pictures are (`native`). part: { x0, y0, x1, y1 } only that much of it (0 … 1, from the upper left); the canvas
  * then says how much it is (`piece`). wanted: asked now and then while it's being painted: false, and it stops (an error).
  */
+/**
+ * A page drawn a little smaller inside its own sheet, with the paper she asked for around it: a book's margins, widened
+ * so there is somewhere to write. The page's words were read from the canvas as it came, so everything that fits round
+ * the print - the room, the strips beside it, the ink's place on it - is untouched. No margin: the canvas itself.
+ */
+export function insetPage(canvas, margin) {
+  if (!canvas || !(margin > 0)) return canvas;
+  const W = canvas.width;
+  const H = canvas.height;
+  if (!W || !H) return canvas;
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  const x = out.getContext('2d');
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, W, H);
+  const w = Math.round(W * (1 - 2 * margin));
+  const h = Math.round(H * (1 - 2 * margin));
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(canvas, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h);
+  out.words = canvas.words;
+  out.native = canvas.native;
+  out.piece = canvas.piece;
+  out.typed = canvas.typed;
+  out.took = canvas.took;
+  out.later = canvas.later;
+  out.inStrips = canvas.inStrips;
+  return out;
+}
+
 export async function renderPageToCanvas(doc, pageNum, boxW, boxH, { background = '#ffffff', press = null, part = null, wanted = null } = {}) {
   const page = await doc.getPage(pageNum);
   const vp1 = page.getViewport({ scale: 1 });

@@ -223,7 +223,9 @@ export class Gestures {
     }
     const hit = this.hitPage(e.clientX, e.clientY);
     this.armHold(hit, p);
-    if (hit && hit.uvx > 0.78 && !zoomed && !this.fan) {
+    // (a note waiting for its spot: the tap that lands is the spot, even on the fore-edge, so the page does not turn)
+    const placing = !!this.spotPicking;
+    if (hit && hit.uvx > 0.78 && !zoomed && !this.fan && !placing) {
       // grabbed near the fore-edge: lift the leaf right away
       const dir = hit.front ? +1 : -1;
       if (this.startDrag(dir, e.clientX, e.clientY)) {
@@ -231,7 +233,7 @@ export class Gestures {
         return;
       }
     }
-    if (!hit && !zoomed && !this.fan && !this.onDesk(e.clientX, e.clientY)) {
+    if (!hit && !zoomed && !this.fan && !placing && !this.onDesk(e.clientX, e.clientY)) {
       // on the page block's own edge, or just beyond the page: that is its outer edge too
       const dir = this.hitEdge(e.clientX, e.clientY, 1);
       if (dir && this.startDrag(dir, e.clientX, e.clientY)) {

@@ -321,9 +321,9 @@ export class InkUI {
       this.pokeChrome();
       return;
     }
-    // (tap the tool that is already in your hand, and its settings open: the hold does the same, but a hold is
-    // something you have to be told about, and she was never told)
-    if (tool && r.tool === tool) return this.toolSettings(tool);
+    // A tap on the tool already in hand puts it down again (setTool toggles), so she can go back to reading with
+    // nothing in her hand. Its settings are still a hold away, as every tool's are: a tap that opened them left her
+    // holding a pen she could not put down, which is the thing she called out.
     if (tool) r.setTool(tool);
     this.pokeChrome();
   }

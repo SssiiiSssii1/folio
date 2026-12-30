@@ -47,18 +47,27 @@
   width: 100%;
   height: auto;
 }
-/* the apple beside a book's progress: whole at the start, a core at the end */
+/* the book's own cover beside its progress in the reading page's list */
 .rd .rd-book {
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr);
   column-gap: 10px;
   align-items: start;
 }
-.rd .rd-apple {
+.rd .rd-cover {
   grid-row: 1 / span 4;
   width: 42px;
-  height: 42px;
-  margin-top: 2px;
+  height: 60px;
+  margin-top: 1px;
+  display: block;
+  border-radius: 1px 2px 2px 1px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.16);
+}
+.rd .rd-cover canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 /* the run, as a row of lit candles */
 .rd .rd-candles {

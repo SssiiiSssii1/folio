@@ -242,7 +242,9 @@ export function makeStroke(tool, settings = inkSettings) {
   }
   if (kind === 'pencil') {
     const g = settings.pencilGrade();
-    return { tool, g: g.id, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5((g.w / 1024) * st.size), tip: 'round', pts: [], wf: [], gf: [], ...(STRAIGHT.has(tool) && { straight: 1 }) };
+    // a lead never spreads wide enough to be taken for a highlighter's band
+    const w = Math.min((g.w / 1024) * st.size, BASE_W.marker * 0.5);
+    return { tool, g: g.id, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5(w), tip: 'round', pts: [], wf: [], gf: [], ...(STRAIGHT.has(tool) && { straight: 1 }) };
   }
   return {
     tool,
@@ -770,6 +772,23 @@ export class InkLayer {
     const dv = (L.rv - pts[pts.length - 1]) / this.aspect;
     if (!L.straight && du * du + dv * dv > 0.0006 * 0.0006) this.push(L.ru, L.rv, L.sp, L.st);
     this.live = null;
+    // A highlighter dragged across a page lays a band, not a wobble: within a few degrees of level it is laid level, and
+    // its width is even all the way along (a finger's wobble is not a nib's). On a page with no text - a scan - this is
+    // all the tidying there is, so it has to be right.
+    if ((TOOL_KIND[stroke.tool] || 'marker') === 'marker' && pts.length >= 6 && !L.straight) {
+      let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+      for (let i = 0; i < pts.length; i += 2) {
+        x0 = Math.min(x0, pts[i]);
+        x1 = Math.max(x1, pts[i]);
+        y0 = Math.min(y0, pts[i + 1]);
+        y1 = Math.max(y1, pts[i + 1]);
+      }
+      if (y1 - y0 <= (x1 - x0) * Math.tan((9 * Math.PI) / 180) && x1 - x0 > 0.02) {
+        const mid = +((y0 + y1) / 2).toFixed(5);
+        for (let i = 1; i < pts.length; i += 2) pts[i] = mid;
+        stroke.wf = stroke.wf.map(() => 1);
+      }
+    }
     // a highlight stops on a word rather than in the middle of one (words.js)
     if (this.snapWords && (TOOL_KIND[stroke.tool] || 'marker') === 'marker') this.snapWords(page, stroke);
     if (pts.length === 2) {

@@ -108,6 +108,9 @@ export class BookUI {
   openBook(tab = null, finding = false) {
     const { app } = this;
     const r = app.reader;
+    // with no book open there is nothing for this panel to say about one: the shelf's own list of everything is what
+    // "Your notes" means then, rather than a tap that appears to do nothing
+    if (!r || !r.meta) return this.openIndex();
     const { meta } = r;
     const outline = (r.outline || meta.outline || []).slice(0, 400);
     const page = r.pageHere();

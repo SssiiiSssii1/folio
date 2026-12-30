@@ -135,10 +135,15 @@ export class Gestures {
       this.app.clearPeek();
       if (!hand) this.holdView();
       if (shaping) {
+        // (the middle of the two fingers is what carries it: where that middle sits on the page now is where it goes)
+        const m0 = this.hitPage((a.x + b.x) / 2, (a.y + b.y) / 2);
         this.gesture = {
           mode: 'shape',
           d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
           a0: Math.atan2(b.y - a.y, b.x - a.x),
+          page0: m0 ? m0.page : null,
+          mu0: m0 ? m0.u : null,
+          mv0: m0 ? m0.v : null,
         };
         return;
       }
@@ -261,7 +266,17 @@ export class Gestures {
       const [a, b] = [...this.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       const turn = Math.atan2(b.y - a.y, b.x - a.x) - g.a0;
-      this.ink.pinchTo(dist / g.d0, turn);
+      // sliding the two fingers carries it as well as sizing it, the way a picture behaves
+      let du = 0;
+      let dv = 0;
+      if (g.mu0 != null) {
+        const m = this.hitPage((a.x + b.x) / 2, (a.y + b.y) / 2);
+        if (m && m.page === g.page0) {
+          du = m.u - g.mu0;
+          dv = m.v - g.mv0;
+        }
+      }
+      this.ink.pinchTo(dist / g.d0, turn, du, dv);
       this.app.invalidate();
       return;
     }

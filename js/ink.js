@@ -64,7 +64,10 @@ export const PENCIL_COLORS = [
   { id: 'blue', rgb: [44, 84, 170], a: 0.9, name: 'Blue' },
 ];
 
-export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker', ruler: 'marker' };
+export const TOOL_KIND = { pen: 'pen', arrow: 'pen', pencil: 'pencil', pink: 'marker', yellow: 'marker', ruler: 'marker' };
+// The arrow pen: it draws exactly as the pen draws, freehand and smooth, and its stroke ends in an arrowhead - for
+// pointing at a line, a word, a passage. The head is drawn from the stroke's own last points, so it is there when the
+// stroke is redrawn from what was saved, on any screen.
 // Tools that lay a straight line: the ruler highlighter draws from where she presses to where she lifts, so a line of
 // text is one stroke and not a wobble. `straight` is kept on the stroke, so a mark made with it is drawn as it was.
 export const STRAIGHT = new Set(['ruler']);
@@ -85,6 +88,7 @@ export const RANGES = {
 
 const DEFAULTS = {
   pen: { color: 'ink', size: 1, pressure: 0.75, smooth: 0.3 },
+  arrow: { color: 'red', size: 1, pressure: 0.75, smooth: 0.3 },
   pencil: { color: 'graphite', grade: 'HB', size: 1, pressure: 0.8, smooth: 0.25 },
   pink: { color: 'pink', size: 1, pressure: 0.35, opacity: 0.9, tip: 'chisel', smooth: 0.35, lines: true },
   yellow: { color: 'yellow', size: 1, pressure: 0.35, opacity: 0.9, tip: 'chisel', smooth: 0.35, lines: true },
@@ -133,7 +137,8 @@ class InkSettings {
     const st = this.get(tool);
     if (st.rgb) return st.rgb;
     const kind = TOOL_KIND[tool] || 'marker';
-    if (kind === 'pen') return this.penColor().rgb;
+    // (the arrow pen keeps its own ink: red until she chooses another, not the pen's blue-black)
+    if (kind === 'pen') return tool === 'arrow' ? (PEN_COLORS.find((c) => c.id === st.color) || PEN_COLORS[2]).rgb : this.penColor().rgb;
     if (kind === 'pencil') return this.pencilColor().rgb || this.pencilGrade().rgb;
     return this.markerColor(tool).rgb;
   }
@@ -244,7 +249,7 @@ export function makeStroke(tool, settings = inkSettings) {
   const kind = TOOL_KIND[tool] || 'marker';
   const st = settings.get(tool);
   if (kind === 'pen') {
-    return { tool, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5(BASE_W.pen * st.size), tip: 'round', pts: [], wf: [], ...(STRAIGHT.has(tool) && { straight: 1 }) };
+    return { tool, c: settings.rgbOf(tool), a: round2(settings.alphaOf(tool)), w: round5(BASE_W.pen * st.size), tip: 'round', pts: [], wf: [], ...(STRAIGHT.has(tool) && { straight: 1 }), ...(tool === 'arrow' && { arrow: 1 }) };
   }
   if (kind === 'pencil') {
     const g = settings.pencilGrade();
@@ -1283,7 +1288,40 @@ export function drawStroke(ctx, s, W, H, clip = null) {
     ctx.closePath();
   }
   ctx.fill('nonzero');
+  if (s.arrow) arrowHead(ctx, s, W, H);
   ctx.restore();
+}
+
+/**
+ * The arrow pen's head: a filled triangle at the end of the stroke, turned the way the stroke was going when it got
+ * there. Sized off the stroke's own width, so a fine arrow and a broad one keep their proportions.
+ */
+function arrowHead(ctx, s, W, H) {
+  const pts = s.pts;
+  const n = pts.length / 2;
+  if (n < 3) return;
+  const x = pts[(n - 1) * 2] * W;
+  const y = pts[(n - 1) * 2 + 1] * H;
+  // (the direction over the last stretch that is long enough to have one: a wobble at the very tip would turn the head)
+  let i = n - 2;
+  while (i > 0 && Math.hypot(x - pts[i * 2] * W, y - pts[i * 2 + 1] * H) < 7) i--;
+  const dx = x - pts[i * 2] * W;
+  const dy = y - pts[i * 2 + 1] * H;
+  const d = Math.hypot(dx, dy);
+  if (d < 1) return;
+  const ux = dx / d;
+  const uy = dy / d;
+  const w = Math.max(1.1, (s.w || 0.0023) * W);
+  const len = Math.max(9, w * 5.2);
+  const half = len * 0.46;
+  const bx = x - ux * len;
+  const by = y - uy * len;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(bx - uy * half, by + ux * half);
+  ctx.lineTo(bx + uy * half, by - ux * half);
+  ctx.closePath();
+  ctx.fill();
 }
 
 // ------------------------------------------------------------------ graphite

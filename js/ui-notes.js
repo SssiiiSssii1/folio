@@ -415,7 +415,16 @@ export class NotesUI {
   /** What has been written about this book: [{ id, page, quote, text, u, v, madeAt, changedAt }], by page. */
   async writtenNotes(bookId) {
     if (this.noteCache && this.noteCache.bookId === bookId) return this.noteCache.list;
-    const list = await store.notesFor(bookId).catch(() => []);
+    const rows = await store.notesFor(bookId).catch(() => []);
+    // (one note, once. Two records that are the same note - same page, same words, same moment, same spot - are one
+    //  note however they got there; the stored copy is left alone, this is only what the list shows.)
+    const seen = new Set();
+    const list = rows.filter((n) => {
+      const k = [n.page, (n.text || '').trim(), n.madeAt, n.handU ?? '', n.handV ?? ''].join('|');
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     list.sort((a, b) => a.page - b.page || (a.madeAt || 0) - (b.madeAt || 0));
     this.noteCache = { bookId, list };
     return list;

@@ -4,6 +4,7 @@ import { ICON, nameIt } from './icons.js';
 import * as store from './store.js';
 import { clamp } from './anim.js';
 import { $, esc } from './ui-common.js';
+import { PEN_COLORS } from './ink.js';
 import * as voice from './voice.js';
 import { inkSettings } from './ink.js';
 import * as hand from './hand.js';
@@ -28,13 +29,9 @@ const voiceIdsOf = (n) => (n && (n.voiceIds || (n.voiceId ? [n.voiceId] : []))) 
 const MAX_MS = 3 * 60 * 1000; // a voice note is a thought, not a recording session
 // The inks a note can be written in: her pen's own dark, and a few more that still look like ink on paper rather than
 // a colour picked from a chart.
-const INKS = [
-  ['ink', [30, 28, 52], 'Ink'],
-  ['sepia', [96, 62, 34], 'Sepia'],
-  ['red', [160, 44, 42], 'Red'],
-  ['blue', [38, 74, 140], 'Blue'],
-  ['green', [40, 100, 72], 'Green'],
-];
+// The note's ink is hers to pick, from the same palette as the pens: a note is its own thing, nothing to do with the
+// highlighter, so there is no wash here and no colour taken from the text.
+const INKS = PEN_COLORS.map((c) => [c.id, c.rgb, c.name]);
 
 /** A day as a reader says it: Today, Yesterday, or the date. */
 function daySaid(ms) {
@@ -177,10 +174,11 @@ export class NotesUI {
         for (const x of sizeRow.querySelectorAll('[data-size]')) x.setAttribute('aria-pressed', String(x === b));
       });
     }
-    const handBtn = $('rb-hand');
-    if (handBtn) {
-      handBtn.innerHTML = ICON.mark;
-      handBtn.addEventListener('click', () => this.marginNoteHere());
+    const noteBtn = $('rb-note');
+    if (noteBtn) {
+      // (a letter T, in the app's own serif, beside the pens: a note in a hand, placed where she says and nowhere else)
+      noteBtn.innerHTML = '<b aria-hidden="true">T</b>';
+      noteBtn.addEventListener('click', () => this.marginNoteHere());
     }
     const dots = document.createElement('div');
     dots.id = 'note-dots';
@@ -575,14 +573,53 @@ export class NotesUI {
     return true;
   }
 
-  /** The writing tool in the tray: a note that is written in the margin, in a hand, from the start. */
+  /**
+   * The T in the tray: a handwritten note. Nothing about its place is decided here - either she has a line picked, and
+   * the note stands just above it, or her next tap on the page is where the writing starts, exactly there. The app never
+   * puts a note somewhere of its own choosing.
+   */
   marginNoteHere() {
     const r = this.app.reader;
     if (!r.isOpen || r.phase !== 'reading') {
       this.toast('Open a book first', 2200);
       return;
     }
-    this.openNote({ page: r.pageHere(), u: 0.945, v: 0.5, hand: true, handWhere: 'free' });
+    // what she writes from here is a note in a hand, in her ink and at her size (the sheet's own switches follow, so the
+    // size and colour rows are there to use and the save takes the handwriting path)
+    const handBox = $('note-hand');
+    if (handBox && !handBox.checked) {
+      handBox.checked = true;
+      handBox.dispatchEvent(new Event('change'));
+    }
+    const page = r.pageHere();
+    const picked = r.picked && r.picked.page === page && r.pickedText ? r.pickedText().trim() : '';
+    if (picked) {
+      // a line she has picked up: the note is anchored to it, standing in the whitespace just above it
+      const wash = (r.picked.wash || []).filter((w) => w);
+      const box = wash.length
+        ? { x0: Math.min(...wash.map((w) => w.x0)), x1: Math.max(...wash.map((w) => w.x1)), y0: Math.min(...wash.map((w) => w.y0)), y1: Math.max(...wash.map((w) => w.y1)) }
+        : null;
+      const u = box ? clamp((box.x0 + box.x1) / 2, 0.02, 0.98) : 0.5;
+      const v = box ? clamp(box.y0 - 0.015, 0.02, 0.98) : 0.3;
+      const lines = r.text && r.text.words ? (r.text.words(page) || {}).lines : null;
+      r.dropPicked && r.dropPicked();
+      this.openNote({
+        page,
+        hand: true,
+        handWhere: 'free',
+        handU: u,
+        handV: v,
+        quote: picked,
+        handPointer: true,
+        ...(box ? { handSel: { from: 0, to: 0, box, quote: picked } } : {}),
+        ...(lines ? { handLines: lines.map((l) => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1 })) } : {}),
+      });
+      return;
+    }
+    // a blank patch: her next tap is the place, and the sheet opens on that exact point
+    this.handWhere = 'tap';
+    this.editing = { page, hand: true, handWhere: 'tap' };
+    this.pickSpot();
   }
 
   openNote(draft = {}) {

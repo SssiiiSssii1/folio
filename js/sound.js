@@ -38,10 +38,12 @@ export function warm() {
 }
 
 /**
- * A leaf goes over. Called where the turn is committed: a tap, a swipe let go, a leaf turned round. Two turns in the
- * same instant are one sound, not two.
+ * A leaf goes over. It used to play a recording of paper; she asked for that to go, because the sound arrived after the
+ * page had already turned and read as a late noise rather than as the paper. Nothing plays now, and the calls are left
+ * where the turn is committed so the place it belongs to is still marked in the code.
  */
 export function playTurn() {
+  return;
   if (!turnSound()) return;
   const now = Date.now();
   if (now - last < 90) return;

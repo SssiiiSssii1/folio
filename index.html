@@ -600,6 +600,51 @@ input[type='range'] {
   border-top:1px solid rgba(43, 33, 24, 0.3);
 }
 
+#panel .rd-of,
+#panel .rd-min {
+  color: var(--quiet, rgba(43, 33, 24, 0.75));
+}
+/* ---- the reading panel's own ink. Every heading, button and quiet line in it was written against --ink, and --ink
+   was only ever defined on the manuscript sheet: here it resolved to nothing, so the text inherited the room's cream
+   and vanished on the cream paper. The quiet greys below are measured, not picked: --quiet is the least faint ink that
+   still reaches 4.5:1 on the sheet (palette.js works it out from the two colours on every change of light). ---- */
+.rd,
+.rd-body {
+  --ink: #2b2118;
+  --ink-rgb: 43, 33, 24;
+  --gold-ink: #7a5c22;
+}
+.rd .rd-sec h3,
+.rd .rd-btn,
+.rd .rd-hm input {
+  color: var(--ink);
+}
+.rd .rd-quiet,
+.rd .rd-k,
+.rd .rd-of,
+.rd .rd-min,
+.rd .rd-book-a,
+.rd .rd-dates,
+.rd .rd-dates span,
+.rd .rd-month-n,
+.rd .rd-dot,
+.rd .rd-hm i,
+.rd-body .rd-quiet,
+.rd-body .rd-k,
+.rd-body .rd-of,
+.rd-body .rd-min,
+.rd-body .rd-book-a,
+.rd-body .rd-dates,
+.rd-body .rd-dates span,
+.rd-body .rd-month-n,
+.rd-body .rd-dot,
+.rd-body .rd-hm i {
+  color: var(--quiet, rgba(43, 33, 24, 0.75));
+}
+.rd .rd-sec h3 {
+  color: var(--gold-ink, #7a5c22);
+}
+
 </style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->

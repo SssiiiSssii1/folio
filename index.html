@@ -186,6 +186,14 @@ body[data-tool] #rb-next {
   box-shadow: inset 0 0 0 1px rgba(90, 68, 36, 0.45);
   color: #6b5636;
 }
+#rb-note b {
+  font: 600 17px/1 var(--serif);
+  color: #6b5636;
+  transform: translateY(-0.5px);
+}
+#rb-note[aria-pressed='true'] b {
+  color: #3a2f20;
+}
 #ink-row .swatch.more b {
   font: 400 17px/1 var(--serif);
   font-weight: 400;
@@ -297,6 +305,7 @@ body[data-night] .tray-tool-name {
     <button type="button" id="rb-ruler" data-tool="ruler" aria-pressed="false"></button>
     <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>
     <button type="button" id="rb-eraser" data-tool="eraser" aria-pressed="false"></button>
+    <button type="button" id="rb-note" aria-label="A handwritten note: tap the page where it should go, or pick a line first" title="A handwritten note"></button>
     <button type="button" id="rb-rec" aria-label="Record a voice note" title="Record a voice note"></button>
     <button type="button" id="rb-hand" aria-label="Write in the margin" title="Write in the margin, in a hand"></button>
   </div>

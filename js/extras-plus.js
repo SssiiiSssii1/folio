@@ -116,6 +116,7 @@ export function mountExtrasPlus() {
   items.style.cssText = 'display:none;flex-direction:column;align-items:flex-start;gap:6px';
   [...bar.children].forEach((c) => items.append(c));
   const toggle = document.createElement('button');
+  toggle.dataset.i18n = 'toolsToggle';
   toggle.textContent = '☰ Tools';
   toggle.setAttribute('aria-expanded', 'false');
   toggle.style.cssText = 'padding:8px 14px;border-radius:999px;border:1px solid rgba(43,33,24,.35);background:rgba(247,243,234,.95);cursor:pointer;font:13px Georgia,serif;box-shadow:0 4px 16px rgba(0,0,0,.18)';
@@ -123,7 +124,7 @@ export function mountExtrasPlus() {
     const open = items.style.display !== 'none';
     items.style.display = open ? 'none' : 'flex';
     toggle.setAttribute('aria-expanded', String(!open));
-    toggle.textContent = open ? '☰ Tools' : '× Tools';
+    toggle.textContent = (open ? '☰ ' : '× ') + t('toolsToggle');
   };
   bar.append(items, toggle);
   document.body.append(bar);
@@ -135,8 +136,8 @@ if (typeof document !== 'undefined') {
 }
 
 const STR = {
-  en: { exportNotes: 'Export notes', search: 'Search all books', focus: 'Focus', cards: 'Flashcards', stats: 'Stats', night: 'Night paper', speak: 'Read aloud', backup: 'Backup now', lang: 'العربية', close: 'Close', noCards: 'No words due. Mark words while reading.', show: 'Show answer', again: 'Again', good: 'Good', easy: 'Easy', books: 'books', notes: 'notes', words: 'saved words', exported: 'Notes exported', noMatches: 'No matches in books already read once.' },
-  ar: { exportNotes: 'تصدير الملاحظات', search: 'بحث في كل الكتب', focus: 'تركيز', cards: 'بطاقات مراجعة', stats: 'إحصائيات', night: 'ورق ليلي', speak: 'قراءة صوتية', backup: 'نسخة احتياطية', lang: 'English', close: 'إغلاق', noCards: 'لا كلمات مستحقة. علّم على كلمات أثناء القراءة.', show: 'إظهار الإجابة', again: 'مرة أخرى', good: 'جيد', easy: 'سهل', books: 'كتاب', notes: 'ملاحظة', words: 'كلمة محفوظة', exported: 'تم تصدير الملاحظات', noMatches: 'لا نتائج في الكتب التي قُرئت مرة.' },
+  en: { toolsToggle: 'Tools', exportNotes: 'Export notes', search: 'Search all books', focus: 'Focus', cards: 'Flashcards', stats: 'Stats', night: 'Night paper', speak: 'Read aloud', backup: 'Backup now', lang: 'العربية', close: 'Close', noCards: 'No words due. Mark words while reading.', show: 'Show answer', again: 'Again', good: 'Good', easy: 'Easy', books: 'books', notes: 'notes', words: 'saved words', exported: 'Notes exported', noMatches: 'No matches in books already read once.' },
+  ar: { toolsToggle: 'الأدوات', exportNotes: 'تصدير الملاحظات', search: 'بحث في كل الكتب', focus: 'تركيز', cards: 'بطاقات مراجعة', stats: 'إحصائيات', night: 'ورق ليلي', speak: 'قراءة صوتية', backup: 'نسخة احتياطية', lang: 'English', close: 'إغلاق', noCards: 'لا كلمات مستحقة. علّم على كلمات أثناء القراءة.', show: 'إظهار الإجابة', again: 'مرة أخرى', good: 'جيد', easy: 'سهل', books: 'كتاب', notes: 'ملاحظة', words: 'كلمة محفوظة', exported: 'تم تصدير الملاحظات', noMatches: 'لا نتائج في الكتب التي قُرئت مرة.' },
 };
 let lang = localStorage.getItem('folio-lang') || (navigator.language?.startsWith('ar') ? 'ar' : 'en');
 const t = (k) => STR[lang][k] || k;

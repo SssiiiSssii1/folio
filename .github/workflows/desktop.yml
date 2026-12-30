@@ -67,6 +67,7 @@ jobs:
             desktop/dist/Folio-*.exe
             desktop/dist/Folio-*.AppImage
             desktop/dist/Folio-*.deb
+            desktop/dist/latest*.yml
 
   release:
     name: Release
@@ -89,7 +90,28 @@ jobs:
 
           **Windows**: `Folio-__VERSION__-windows-x64.exe` is the installer. It is not code-signed, so Windows shows a SmartScreen warning the first time it runs: choose "More info", then "Run anyway".
 
-          **Linux**: `Folio-__VERSION__-linux-x86_64.AppImage` runs without installing (make it executable, then run it). `Folio-__VERSION__-linux-amd64.deb` installs with your package manager.
+          **Linux**: `Folio-__VERSION__-linux-amd64.deb` installs with your package manager; `Folio-__VERSION__-linux-x86_64.AppImage` runs without installing (make it executable, then run it).
+
+          Install the .deb from a terminal:
+
+          ```sh
+          url=$(curl -sL https://api.github.com/repos/Sun685/folio/releases/latest | grep -o 'https://[^"]*\.deb' | head -1)
+          curl -L -o folio.deb "$url"
+          sudo dpkg -i folio.deb
+          ```
+
+          If `dpkg` stops on a missing dependency, finish with `sudo apt-get install -f`.
+
+          Install the AppImage from a terminal:
+
+          ```sh
+          url=$(curl -sL https://api.github.com/repos/Sun685/folio/releases/latest | grep -o 'https://[^"]*\.AppImage' | head -1)
+          curl -L -o Folio.AppImage "$url"
+          chmod +x Folio.AppImage
+          ./Folio.AppImage
+          ```
+
+          The AppImage needs FUSE (`libfuse2` on recent Ubuntu); if it says FUSE is missing, run `./Folio.AppImage --appimage-extract-and-run`.
 
           The app is local-first: books, marks and notes are kept on the device, not on a server.
           NOTES

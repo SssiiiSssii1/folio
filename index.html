@@ -75,6 +75,19 @@
   color: rgba(36, 31, 28, 0.6);
   align-self: center;
 }
+/* The panel's words and the panel's own paper always travel together: whatever the room's light does, the sheet a
+   setting is written on is either cream with dark words or dark with cream ones, never one of each. */
+#panel:not([data-manuscript]) .panel-head,
+#panel:not([data-manuscript]) .panel-body {
+  color: #1a1917;
+}
+body[data-night] #panel:not([data-manuscript]) {
+  background: #17130f;
+}
+body[data-night] #panel:not([data-manuscript]) .panel-head,
+body[data-night] #panel:not([data-manuscript]) .panel-body {
+  color: #f4f4f0;
+}
 </style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->

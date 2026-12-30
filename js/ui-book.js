@@ -501,7 +501,7 @@ export class BookUI {
               </div></li>`
             : x.flag != null
             ? `<li class="flag"><i></i><input data-flag="${x.flag}" value="${esc((meta.flagNames || {})[x.flag] || '')}" placeholder="${esc(chapter(x.page) || 'Bookmark')}" aria-label="The bookmark's name" autocomplete="off" enterkeyhint="done"><button type="button" class="n" data-page="${x.page}" aria-label="Go to page ${esc(r.pageName(x.page))}">${esc(r.pageName(x.page))}</button></li>`
-            : `<li class="mark-li">${x.dayHead ? `<div class="day-head"><span>${esc(x.dayHead)}</span></div>` : ''}<div class="mr${x.color ? '' : ' ink'}" data-page="${x.page}" data-note="${i}"${x.color ? ` style="--c:rgb(${x.color.join(',')})"` : ''}>
+            : `<li class="mark-li">${x.dayHead ? `<div class="day-head"><span>${esc(x.dayHead)}</span></div>` : ''}<div class="mr${x.color ? '' : ' ink'}" data-page="${x.page}" data-note="${i}"${x.color ? ` style="--c:rgb(${x.color.join(',')});--c-rgb:${x.color.join(', ')}"` : ''}>
                 ${x.color ? '<span class="w lit" aria-hidden="true"></span>' : '<span class="w ink" aria-hidden="true"></span>'}
                 <input type="checkbox" class="tick" data-tick="${i}" aria-label="Choose this one" hidden>
                 <span class="mt"></span>

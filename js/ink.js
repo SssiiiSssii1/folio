@@ -108,6 +108,8 @@ class InkSettings {
     return this.v[tool] || this.v.yellow;
   }
   set(tool, key, value) {
+    // Picking a named ink means that ink: a colour mixed earlier must not keep winning over every swatch she taps.
+    if (key === 'color' && this.v[tool]) delete this.v[tool].rgb;
     this.v[tool][key] = value;
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(this.v));

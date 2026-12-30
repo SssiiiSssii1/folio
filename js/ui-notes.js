@@ -920,6 +920,13 @@ export class NotesUI {
     note.handU = Math.max(0.006, Math.min(0.994, pose.u));
     note.handV = Math.max(0.006, Math.min(0.994, pose.v));
     if (typeof pose.w === 'number') note.handW = Math.max(0.008, Math.min(0.09, pose.w));
+    if (typeof pose.rot === 'number') {
+      // (kept within a half turn either way: a note stood on its head reads upside down)
+      let rot = pose.rot % (Math.PI * 2);
+      if (rot > Math.PI) rot -= Math.PI * 2;
+      if (rot < -Math.PI) rot += Math.PI * 2;
+      if (Math.abs(rot) < 0.02) delete note.handRot; else note.handRot = rot;
+    }
     delete note.handRef;
     delete note.handPointer;
     try {

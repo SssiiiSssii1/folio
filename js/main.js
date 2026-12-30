@@ -603,6 +603,24 @@ class App {
     this.repaper();
   }
 
+  /**
+   * A book's own margins, as a fraction of the page on each side (0: as it came). The page is drawn smaller inside its
+   * sheet, so the room around the print is real paper she can write on - which a scanned page, with its print to the
+   * very edge, has none of.
+   */
+  setBookMargin(meta, margin) {
+    const m = Math.max(0, Math.min(0.14, Number(margin) || 0));
+    if (m) meta.margin = m;
+    else delete meta.margin;
+    store.putBook(meta).catch(() => {});
+    // (what is painted is the page as it was: a book on the table is stood again, so its pages are painted with the room)
+    if (this.reader.isOpen && this.reader.meta && this.reader.meta.id === meta.id) {
+      const at = this.reader.pageHere();
+      this.pending = { id: meta.id, page: at };
+      this.reader.close();
+    }
+  }
+
   /** The library's paper (every book without its own). */
   setLibraryPaper(settings, { final = true } = {}) {
     this.libraryPaper = { ...settings };

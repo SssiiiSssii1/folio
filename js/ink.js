@@ -662,6 +662,74 @@ export class InkLayer {
     return all.length && all[0].txt ? all : null;
   }
 
+  /**
+   * The arrow in hand, put down on ink: pick it up to carry it somewhere else. The strokes of the group under the finger
+   * come with it (a note and the arrow that belongs to it travel together), and nothing else on the page moves.
+   */
+  grab(page, u, v) {
+    const list = this.marks.get(page) || [];
+    const a = this.aspect;
+    const hit = list.findLast((s) => s.pts && s.pts.length > 3 && hitStroke(s, u, v / a, 0.016, a));
+    if (!hit) return false;
+    const group = hit.n ? list.filter((s) => s.n === hit.n) : [hit];
+    this.moving = {
+      page,
+      u,
+      v,
+      moved: 0,
+      group,
+      was: group.map((s) => ({ ...s, pts: s.pts.slice(), wf: s.wf ? s.wf.slice() : s.wf })),
+    };
+    return true;
+  }
+
+  /** Carried: every stroke picked up moves with the finger, the whole group by the same amount. */
+  dragTo(u, v) {
+    const M = this.moving;
+    if (!M) return;
+    const du = u - M.u;
+    const dv = v - M.v;
+    if (!du && !dv) return;
+    M.u = u;
+    M.v = v;
+    M.moved += Math.abs(du) + Math.abs(dv);
+    M.group.forEach((s, i) => {
+      const was = M.was[i].pts;
+      for (let k = 0; k < s.pts.length; k += 2) {
+        s.pts[k] = round4(was[k] + du);
+        s.pts[k + 1] = round4(was[k + 1] + dv);
+      }
+      if (s.txt) {
+        s.txt.x = round4(s.txt.x + du);
+        s.txt.y = round4(s.txt.y + dv);
+      }
+    });
+    const l = this.layers.get(M.page);
+    if (l) l.baseDirty = true;
+    this.invalidate(M.page);
+  }
+
+  /** Put down where it was let go: one change, one save, one step back. */
+  letGo() {
+    const M = this.moving;
+    this.moving = null;
+    if (!M) return;
+    if (M.moved < 0.002) {
+      // (a touch, not a carry: put it back exactly as it was)
+      M.group.forEach((s, i) => {
+        s.pts = M.was[i].pts.slice();
+        if (s.txt && M.was[i].txt) { s.txt.x = M.was[i].txt.x; s.txt.y = M.was[i].txt.y; }
+      });
+    } else {
+      this.did({ type: 'swap', page: M.page, was: M.was, strokes: M.group });
+    }
+    this.last = { page: M.page, at: performance.now() };
+    const l = this.layers.get(M.page);
+    if (l) l.baseDirty = true;
+    this.invalidate(M.page);
+    this.save(M.page);
+  }
+
   /** Off the page for as long as they are written on. */
   lift(page, strokes) {
     this.marks.set(page, exchange(this.marks.get(page) || [], strokes, []));

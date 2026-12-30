@@ -709,6 +709,52 @@ export class InkLayer {
     this.invalidate(M.page);
   }
 
+  /**
+   * Two fingers on what is picked up: it is made bigger or smaller and turned, about its own middle, from the pose it had
+   * when it was picked up. (The page does not zoom while a note is in the hand: the fingers are on the note.)
+   */
+  pinchTo(scale, turn) {
+    const M = this.moving;
+    if (!M) return;
+    const a = this.aspect || 0.72;
+    if (!M.c) {
+      // the middle of everything picked up, in the page's own square measure
+      let u0 = 1, u1 = 0, v0 = 1, v1 = 0;
+      for (const was of M.was) {
+        for (let k = 0; k < was.pts.length; k += 2) {
+          u0 = Math.min(u0, was.pts[k]);
+          u1 = Math.max(u1, was.pts[k]);
+          v0 = Math.min(v0, was.pts[k + 1]);
+          v1 = Math.max(v1, was.pts[k + 1]);
+        }
+      }
+      M.c = { u: (u0 + u1) / 2, v: (v0 + v1) / 2 };
+    }
+    const cos = Math.cos(turn || 0);
+    const sin = Math.sin(turn || 0);
+    const k = Math.max(0.15, Math.min(6, scale || 1));
+    M.group.forEach((s, i) => {
+      const was = M.was[i].pts;
+      for (let j = 0; j < s.pts.length; j += 2) {
+        const dx = (was[j] - M.c.u) * k;
+        const dy = (was[j + 1] - M.c.v) * a * k;
+        s.pts[j] = round4(M.c.u + dx * cos - dy * sin);
+        s.pts[j + 1] = round4(M.c.v + (dx * sin + dy * cos) / a);
+      }
+      if (typeof M.was[i].w === 'number') s.w = round5(M.was[i].w * k);
+      if (s.txt && M.was[i].txt) {
+        const dx = (M.was[i].txt.x - M.c.u) * k;
+        const dy = (M.was[i].txt.y - M.c.v) * a * k;
+        s.txt.x = round4(M.c.u + dx * cos - dy * sin);
+        s.txt.y = round4(M.c.v + (dx * sin + dy * cos) / a);
+      }
+    });
+    M.moved += Math.abs(k - 1) + Math.abs(turn || 0);
+    const l = this.layers.get(M.page);
+    if (l) l.baseDirty = true;
+    this.invalidate(M.page);
+  }
+
   /** Put down where it was let go: one change, one save, one step back. */
   letGo() {
     const M = this.moving;

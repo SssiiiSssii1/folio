@@ -391,8 +391,13 @@ export function drawHand(ctx, s, W, H) {
     for (const line of p.lines) if (line) maxW = Math.max(maxW, ctx.measureText(line).width);
     if (where === 'free' || flat) {
       // (Latin is written in pen strokes, which run a little wider than the face's own measure: leave them room)
-      const widest = maxW * 1.2 + em * 0.9;
-      const tall = (n - 1) * lineH + em * 1.3;
+      const widest0 = maxW * 1.2 + em * 0.9;
+      const tall0 = (n - 1) * lineH + em * 1.3;
+      // (a note she has turned covers a wider, shorter box than its writing does: it is kept on the page by that box)
+      const rc = Math.abs(Math.cos(s.rot || 0));
+      const rs = Math.abs(Math.sin(s.rot || 0));
+      const widest = widest0 * rc + tall0 * rs;
+      const tall = widest0 * rs + tall0 * rc;
       if (u * W + widest > W * (1 - edge)) u = Math.max(edge, (W * (1 - edge) - widest) / W);
       if (v * H + tall > H * (1 - edge)) v = Math.max(edge, (H * (1 - edge) - tall) / H);
     } else {
@@ -423,7 +428,16 @@ export function drawHand(ctx, s, W, H) {
       // (a note she placed by tapping starts exactly at her point; a fitted one is nudged clear of the words)
       // (a right-to-left note in the right margin lies flat and is set back from the page's edge, so it stays on the page)
       const back = flat && where !== 'left' ? ctx.measureText(line).width : 0;
-      ctx.translate(u * W + (s.exact ? 0 : em * 0.3) + j2 * em * 0.05 - back, v * H + (s.exact ? 0 : em * 0.85) + i * lineH);
+      const ox = (s.exact ? 0 : em * 0.3) + j2 * em * 0.05 - back;
+      const oy = (s.exact ? 0 : em * 0.85) + i * lineH;
+      if (s.rot) {
+        // turned by her fingers: the whole block stands at an angle about the spot it was put
+        ctx.translate(u * W, v * H);
+        ctx.rotate(s.rot);
+        ctx.translate(ox, oy);
+      } else {
+        ctx.translate(u * W + ox, v * H + oy);
+      }
       ctx.rotate(j1 * 0.012);
     } else {
       const col = Math.floor(i / p.perCol);
@@ -469,6 +483,7 @@ export function handStroke(note) {
     ...(typeof note.handW === 'number' ? { handW: note.handW } : {}),
     where,
     exact: note.handWhere === 'tap',
+    ...(note.handRot ? { rot: note.handRot } : {}),
     u,
     v,
     seed: handSeed(note.id || note.text),

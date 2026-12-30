@@ -127,3 +127,100 @@ if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountExtrasPlus);
   else mountExtrasPlus();
 }
+
+const STR = {
+  en: { exportNotes: 'Export notes', search: 'Search all books', focus: 'Focus', cards: 'Flashcards', stats: 'Stats', night: 'Night paper', speak: 'Read aloud', backup: 'Backup now', lang: 'العربية', close: 'Close', noCards: 'No words due. Mark words while reading.', show: 'Show answer', again: 'Again', good: 'Good', easy: 'Easy', books: 'books', notes: 'notes', words: 'saved words', exported: 'Notes exported', noMatches: 'No matches in books already read once.' },
+  ar: { exportNotes: 'تصدير الملاحظات', search: 'بحث في كل الكتب', focus: 'تركيز', cards: 'بطاقات مراجعة', stats: 'إحصائيات', night: 'ورق ليلي', speak: 'قراءة صوتية', backup: 'نسخة احتياطية', lang: 'English', close: 'إغلاق', noCards: 'لا كلمات مستحقة. علّم على كلمات أثناء القراءة.', show: 'إظهار الإجابة', again: 'مرة أخرى', good: 'جيد', easy: 'سهل', books: 'كتاب', notes: 'ملاحظة', words: 'كلمة محفوظة', exported: 'تم تصدير الملاحظات', noMatches: 'لا نتائج في الكتب التي قُرئت مرة.' },
+};
+let lang = localStorage.getItem('folio-lang') || (navigator.language?.startsWith('ar') ? 'ar' : 'en');
+const t = (k) => STR[lang][k] || k;
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  localStorage.setItem('folio-lang', lang);
+}
+
+async function openCards() {
+  const words = await store.allWords().catch(() => []);
+  const due = dueWords(words);
+  if (!due.length) return panel(t('cards'), `<p>${t('noCards')}</p>`);
+  let i = 0;
+  const show = () => {
+    const w = due[i];
+    if (!w) return panel(t('cards'), '<p>✓</p>');
+    const el = panel(t('cards'), `<p style="font-size:28px;text-align:center">${esc(w.word || w.text || '')}</p><div id="card-a" style="text-align:center"></div><div style="display:flex;gap:6px;justify-content:center;margin-top:12px"><button id="card-show">${t('show')}</button></div>`);
+    el.querySelector('#card-show').onclick = () => {
+      el.querySelector('#card-a').innerHTML = `<p>${esc(w.meaning || w.translation || w.result || '')}</p><div style="display:flex;gap:6px;justify-content:center"><button data-g="1">${t('again')}</button><button data-g="3">${t('good')}</button><button data-g="5">${t('easy')}</button></div>`;
+      el.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { reviewWord(w.id, +b.dataset.g); i += 1; show(); }; });
+    };
+  };
+  show();
+}
+
+async function openStats() {
+  const [books, notes, words] = await Promise.all([store.listBooks().catch(() => []), store.allNotes().catch(() => []), store.allWords().catch(() => [])]);
+  panel(t('stats'), `<p>${books.length} ${t('books')} · ${notes.length} ${t('notes')} · ${words.length} ${t('words')}</p>` + books.map((b) => `<p><strong>${esc(b.title)}</strong> — ${b.pages || '?'} pp</p>`).join(''));
+}
+
+function speakSelection() {
+  const text = String(getSelection()?.toString() || '').trim();
+  if (!text) return panel(t('speak'), `<p>${lang === 'ar' ? 'حدد نصًا أولًا.' : 'Select some text first.'}</p>`);
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = /[\u0600-\u06FF]/.test(text) ? 'ar-EG' : 'en-US';
+  speechSynthesis.speak(u);
+}
+
+async function backupNow() {
+  const [books, notes, words] = await Promise.all([store.listBooks().catch(() => []), store.allNotes().catch(() => []), store.allWords().catch(() => [])]);
+  download('folio-backup.json', JSON.stringify({ at: new Date().toISOString(), books, notes, words }, null, 2), 'application/json');
+  localStorage.setItem('folio-last-backup', String(Date.now()));
+}
+
+function mountMore() {
+  const bar = document.getElementById('extras-plus-bar');
+  if (!bar || document.getElementById('extras-more')) return;
+  const wrap = document.createElement('span');
+  wrap.id = 'extras-more';
+  wrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+  const btn = (key, fn) => {
+    const b = document.createElement('button');
+    b.dataset.i18n = key;
+    b.textContent = t(key);
+    b.style.cssText = 'padding:7px 10px;border-radius:999px;border:1px solid rgba(43,33,24,.35);background:rgba(247,243,234,.92);cursor:pointer;font:13px Georgia,serif';
+    b.onclick = fn;
+    wrap.append(b);
+    return b;
+  };
+  btn('cards', openCards);
+  btn('stats', openStats);
+  btn('speak', speakSelection);
+  btn('backup', backupNow);
+  btn('night', () => {
+    document.body.classList.toggle('folio-night-paper');
+    if (!document.getElementById('folio-night-style')) {
+      const s = document.createElement('style');
+      s.id = 'folio-night-style';
+      s.textContent = 'body.folio-night-paper{filter:invert(.92) hue-rotate(180deg)}body.folio-night-paper img,body.folio-night-paper canvas{filter:invert(1) hue-rotate(180deg)}';
+      document.head.append(s);
+    }
+  });
+  const langBtn = btn('lang', () => {
+    lang = lang === 'ar' ? 'en' : 'ar';
+    applyLang();
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    langBtn.textContent = t('lang');
+  });
+  bar.append(wrap);
+  applyLang();
+  const last = +localStorage.getItem('folio-last-backup') || 0;
+  if (Date.now() - last > 7 * 86400000) setTimeout(() => panel(t('backup'), `<p>${lang === 'ar' ? 'مر أسبوع منذ آخر نسخة احتياطية.' : 'A week since your last backup.'}</p>`), 3000);
+  addEventListener('keydown', (e) => {
+    if (e.target.matches('input,textarea,[contenteditable]')) return;
+    if (e.key === 'f') document.body.classList.toggle('folio-focus');
+    if (e.key === 'n') document.body.classList.toggle('folio-night-paper');
+    if (e.key === 'Escape') document.getElementById('extras-plus')?.remove();
+  });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(mountMore, 50));
+else setTimeout(mountMore, 50);

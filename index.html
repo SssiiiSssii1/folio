@@ -115,7 +115,32 @@ body[data-night] #panel:not([data-manuscript]) .panel-body {
 .pc-fixed {
   font: 400 11px/1.3 var(--serif);
   letter-spacing: 0.02em;
-  color: rgba(36, 31, 28, 0.62);
+  color: var(--text2, rgba(36, 31, 28, 0.62));
+}
+/* The panel's own ink. Headings in the reading sheet ask for var(--ink), which only the manuscript page defines;
+   without it they inherited the room's ink, and in a dark room that is cream on cream. Defined here for the whole
+   panel, in both themes, so a heading can never be the colour of the paper it sits on. */
+#panel:not([data-manuscript]) {
+  --ink: #1a1917;
+  --text2: rgba(26, 25, 23, 0.66);
+  --fill: rgba(26, 25, 23, 0.06);
+  --fill2: rgba(26, 25, 23, 0.15);
+  color: #1a1917;
+}
+body[data-night] #panel:not([data-manuscript]) {
+  --ink: #f4f4f0;
+  --text2: rgba(244, 244, 240, 0.7);
+  --fill: rgba(244, 244, 240, 0.09);
+  --fill2: rgba(244, 244, 240, 0.22);
+  color: #f4f4f0;
+}
+/* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
+#panel .rd-hm input {
+  width: 3.4em;
+  padding: 6px 2px;
+  -webkit-appearance: none;
+  appearance: none;
+  font-variant-numeric: tabular-nums;
 }
 </style>
 </head>
@@ -174,8 +199,8 @@ body[data-night] #panel:not([data-manuscript]) .panel-body {
   <div class="tray-tools" role="group" aria-label="Tools">
     <button type="button" id="rb-pen" data-tool="pen" aria-pressed="false"></button>
     <button type="button" id="rb-pencil" data-tool="pencil" aria-pressed="false"></button>
-    <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>
     <button type="button" id="rb-ruler" data-tool="ruler" aria-pressed="false"></button>
+    <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>
     <button type="button" id="rb-eraser" data-tool="eraser" aria-pressed="false"></button>
     <button type="button" id="rb-rec" aria-label="Record a voice note" title="Record a voice note"></button>
     <button type="button" id="rb-hand" aria-label="Write in the margin" title="Write in the margin, in a hand"></button>

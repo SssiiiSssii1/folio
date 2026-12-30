@@ -154,6 +154,32 @@ body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   font: italic 400 13px/1 'Folio Serif', Georgia, serif;
   color: var(--text2, rgba(36, 31, 28, 0.6));
 }
+/* the ring that shows where a note in the list is written, for a moment after she taps its page */
+.spot-ring {
+  position: fixed;
+  z-index: 60;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  border: 2px solid rgba(172, 36, 34, 0.8);
+  box-shadow: 0 0 0 3px rgba(172, 36, 34, 0.14);
+  pointer-events: none;
+  animation: spotRing 1.7s ease-out forwards;
+}
+@keyframes spotRing {
+  0% { transform: scale(0.7); opacity: 0; }
+  18% { transform: scale(1); opacity: 1; }
+  70% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.12); opacity: 0; }
+}
+/* what is in her hand, above the tray: the ink is dark, so at the black wall it vanished into the tray */
+body[data-theme='dark'] .tray-tool-name,
+body[data-theme='color'] .tray-tool-name,
+body[data-night] .tray-tool-name {
+  color: rgba(240, 236, 226, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
 /* the tool's settings panel: named at the top, and the sample on it no taller than two lines of print */
 #ink-pop .ip-name {
   margin: 0 0 8px;
@@ -229,6 +255,7 @@ body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   </div>
   <div class="tray-tools" role="group" aria-label="Tools">
     <button type="button" id="rb-pen" data-tool="pen" aria-pressed="false"></button>
+    <button type="button" id="rb-arrow" data-tool="arrow" aria-pressed="false"></button>
     <button type="button" id="rb-pencil" data-tool="pencil" aria-pressed="false"></button>
     <button type="button" id="rb-ruler" data-tool="ruler" aria-pressed="false"></button>
     <button type="button" id="rb-yellow" data-tool="yellow" aria-pressed="false"></button>

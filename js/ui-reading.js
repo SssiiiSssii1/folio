@@ -233,7 +233,7 @@ export class ReadingUI {
          <section class="rd-sec rd-week">
            <p class="rd-k">This week</p>
            <p class="rd-line"><b>${weekNow.read}</b> ${weekNow.read === 1 ? 'day' : 'days'} read<span class="rd-dot">·</span><b>${spoken(weekNow.ms)}</b> in all<span class="rd-dot">·</span><b>${done}</b> finished</p>
-           <div class="rd-candles" role="group" aria-label="The last seven days">${days.map((d, i) => candle(d, i === days.length - 1)).join('')}</div>
+           <div class="rd-garden" role="group" aria-label="The last seven days">${days.map((d, i) => sprig(d, i === days.length - 1)).join('')}</div>
            <section class="rd-day" hidden></section>
          </section>
          <section class="rd-sec rd-month">
@@ -545,58 +545,68 @@ function tulip(days, wilt = false) {
   </svg>`;
 }
 
-/** One day of the week as a candle on a brass stand: lit when she read on it, cold when she did not. */
-function candle(day, today) {
-  const lit = day.read;
+/**
+ * One day of the week as a plant: a seed in the soil when nothing was read, and a flower that stands taller the more
+ * minutes she read that day. The kind of flower is the book's: each book has its own, so a week of one book is one
+ * flower repeated and a week of three books is a small garden.
+ */
+const FLOWERS = ['tulip', 'daisy', 'poppy', 'bell', 'rose', 'corn'];
+
+/** Which flower a book grows: its own, always the same one. */
+function flowerOf(bookId) {
+  if (!bookId) return 'tulip';
+  let h = 0;
+  for (let i = 0; i < bookId.length; i++) h = (h * 31 + bookId.charCodeAt(i)) % 100003;
+  return FLOWERS[h % FLOWERS.length];
+}
+
+/** The head of a flower, drawn about its own centre, in a box of 26 by 26. */
+function head(kind, tint) {
+  const petal = '#8a6a9b';
+  switch (kind) {
+    case 'daisy':
+      return `<g fill="#fbf5e6" stroke="${tint}" stroke-width=".8">${Array.from({ length: 8 }, (_, i) => `<ellipse cx="0" cy="-7" rx="2.6" ry="6" transform="rotate(${i * 45})"/>`).join('')}<circle r="3.4" fill="#c9a75c" stroke="${tint}"/></g>`;
+    case 'poppy':
+      return `<g fill="#a8452f" stroke="#7d2f1f" stroke-width=".8"><path d="M0-11 C7-11 11-5 11 0 C11 6 6 11 0 11 C-6 11-11 6-11 0 C-11-5-7-11 0-11 Z"/><path d="M0-4 C3-4 5-2 5 0 C5 3 3 4 0 4 C-3 4-5 3-5 0 C-5-2-3-4 0-4 Z" fill="#3a2a24" stroke="none"/></g>`;
+    case 'bell':
+      return `<g fill="#7d8fb0" stroke="#4f6384" stroke-width=".8"><path d="M-9 2 C-9-4-5-8 0-8 C5-8 9-4 9 2 C9 6 5 9 0 9 C-5 9-9 6-9 2 Z"/><path d="M0 9 L-2 13 M0 9 L2 13" stroke="#4f6384" stroke-width=".9" fill="none"/></g>`;
+    case 'rose':
+      return `<g fill="none" stroke="#a8452f" stroke-width="1.4"><circle r="9"/><path d="M0-6 C4-6 6-3 6 0 C6 4 3 6 0 6 C-4 6-6 3-6 0 C-6-3-4-6 0-6 Z"/><path d="M0-2 C2-2 3-1 3 0 C3 2 1 3 0 3 C-2 3-3 1-3 0"/></g>`;
+    case 'corn':
+      return `<g fill="#6b7fa8" stroke="#3f5273" stroke-width=".7">${Array.from({ length: 10 }, (_, i) => `<path d="M0 0 L-1.8 -9 L1.8 -9 Z" transform="rotate(${i * 36}) translate(0 -1)"/>`).join('')}<circle r="2.4" fill="#e8dcc0" stroke="none"/></g>`;
+    default:
+      return `<g><path d="M0 6 C-8 5-11-3-8-11 C-5-7-3-3-2 0 C-3-6-2-12 0-15 C2-12 3-6 2 0 C3-3 5-7 8-11 C11-3 8 5 0 6 Z" fill="${petal}" stroke="#4a3253" stroke-width=".8"/><path d="M0 1 C-3-1-4-5-3-8 C-1-5 0-2 0 1 Z" fill="#b79cc0" opacity=".6" stroke="none"/></g>`;
+  }
+}
+
+/** One day of the week as a plant: a seed if she did not read, a flower grown by the minutes if she did. */
+function sprig(day, today) {
+  const mins = Math.round((day.ms || 0) / 60000);
+  const read = mins >= 1;
+  const grew = Math.min(1, Math.max(0.3, mins / 45)); // (forty-five minutes and more stands at full height)
+  const bookId = Object.entries(day.books || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const kind = flowerOf(bookId);
+  const tint = '#5d7a46';
+  const top = 60 - grew * 30; // the head sits higher the more she read
   const when = new Date(`${day.date}T12:00:00`);
-  const name = when.toLocaleDateString(undefined, { weekday: 'long' });
-  const said = `${name}, ${lit ? 'read' : 'not read'}${today ? ', today' : ''}`;
-  const k = day.date;
-  return `<button type="button" class="ms-candle${lit ? ' lit' : ''}${today ? ' today' : ''}" data-day="${k}" aria-label="${said}, open the day">
+  const said = `${when.toLocaleDateString(undefined, { weekday: 'long' })}, ${read ? `${mins} ${mins === 1 ? 'minute' : 'minutes'} read` : 'nothing read'}${today ? ', today' : ''}`;
+  return `<button type="button" class="ms-sprig${read ? ' grown' : ''}${today ? ' today' : ''}" data-day="${day.date}" aria-label="${said}, open the day">
     <svg viewBox="0 0 44 76" focusable="false" aria-hidden="true">
-      <defs>
-        <linearGradient id="wax${k}" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#d8c39b"/>
-          <stop offset=".22" stop-color="#f8efdb"/>
-          <stop offset=".62" stop-color="#efe0c0"/>
-          <stop offset="1" stop-color="#c9b389"/>
-        </linearGradient>
-        <linearGradient id="brass${k}" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#5e451a"/>
-          <stop offset=".3" stop-color="#d0ad64"/>
-          <stop offset=".55" stop-color="#a9853f"/>
-          <stop offset="1" stop-color="#5a421a"/>
-        </linearGradient>
-        <radialGradient id="glow${k}" cx=".5" cy=".5" r=".5">
-          <stop offset="0" stop-color="#ffd489" stop-opacity=".85"/>
-          <stop offset=".5" stop-color="#ffb347" stop-opacity=".26"/>
-          <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
-        </radialGradient>
-        <linearGradient id="flame${k}" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stop-color="#cf4a17"/>
-          <stop offset=".42" stop-color="#ffa62e"/>
-          <stop offset="1" stop-color="#fff0bd"/>
-        </linearGradient>
-      </defs>
-      <!-- the shadow it throws on the page -->
-      <ellipse cx="24" cy="70.5" rx="13" ry="2.6" fill="#7a5c22" opacity=".22"/>
-      ${lit ? `<circle class="ms-glow" cx="22" cy="18" r="15" fill="url(#glow${k})"/>` : ''}
-      <!-- wax: a body, a rounded melted top, a few drips down the side -->
-      <path d="M15 30 h14 l1.6 33 h-17.2 Z" fill="url(#wax${k})"/>
-      <path d="M15 30 q7 -3.4 14 0 q-3.4 2.4 -7 2.4 q-3.6 0 -7 -2.4 Z" fill="#fbf4e4" opacity=".9"/>
-      <path d="M16.6 33 q-1.4 6 -.6 12 q1 .6 2 -.2 q-.8 -6 .2 -11.8 Z" fill="#fbf4e4" opacity=".75"/>
-      <path d="M26.4 34 q1.2 5 .6 9.4 q-1 .5 -1.8 -.2 q.6 -4.6 -.4 -9.2 Z" fill="#e7d6b2" opacity=".8"/>
-      <rect x="21.1" y="24.6" width="1.8" height="6" fill="#3b2f1c"/>
-      <!-- the brass stand: a cup, a rim, a foot, each with its own light -->
-      <path d="M11.5 60 h21 l-3.4 8.6 h-14.2 Z" fill="url(#brass${k})"/>
-      <ellipse cx="22" cy="60" rx="10.6" ry="2.8" fill="url(#brass${k})"/>
-      <ellipse cx="22" cy="60" rx="6.6" ry="1.5" fill="#2f220c" opacity=".55"/>
-      <ellipse cx="22" cy="68.4" rx="7.8" ry="1.7" fill="#5a421a" opacity=".6"/>
-      ${lit ? `<path class="ms-flame" d="M22 5 C26.2 11.6 28.8 15.6 28.8 19.8 a6.8 6.8 0 0 1-13.6 0 C15.2 15.6 17.8 11.6 22 5 Z" fill="url(#flame${k})"/><path d="M22 13.4 C23.9 16.8 24.9 18.5 24.9 20.4 a2.9 2.9 0 0 1-5.8 0 c0-1.9 1-3.6 2.9-7 Z" fill="#fff9e2" opacity=".92"/>` : ''}
+      ${read ? `<path d="M22 74 C20 ${top + 18} 24 ${top + 8} 22 ${top + 2}" fill="none" stroke="${tint}" stroke-width="2.2" stroke-linecap="round"/>` : ''}
+      <path d="M8 74 H36" stroke="#a8823c" stroke-width="1.1" opacity=".55"/>
+      ${
+        read
+          ? `<path d="M22 ${top + 26} C14 ${top + 22} 11 ${top + 15} 12 ${top + 8} C18 ${top + 13} 21 ${top + 19} 22 ${top + 26} Z" fill="#79955c" stroke="#4f6a3a" stroke-width=".6"/>
+             <path d="M22 ${top + 34} C30 ${top + 30} 33 ${top + 23} 32 ${top + 16} C26 ${top + 21} 23 ${top + 27} 22 ${top + 34} Z" fill="#79955c" stroke="#4f6a3a" stroke-width=".6"/>
+             <g transform="translate(22 ${top})">${head(kind, tint)}</g>`
+          : `<path d="M22 74 C22 70 20 67 18 65 C22 66 24 69 24 74 Z" fill="#8a7a63" opacity=".8"/>
+             <ellipse cx="22" cy="70" rx="4" ry="2.6" fill="#8a6a3a" opacity=".55"/>`
+      }
     </svg>
     <span class="ms-day">${when.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
   </button>`;
 }
+
 
 /**
  * A month of reading, as a page of a ledger: every day of the month in a ruled grid, each with its own mark and the

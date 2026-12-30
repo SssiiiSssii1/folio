@@ -125,15 +125,6 @@ body[data-night] #panel:not([data-manuscript]) small {
 body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   color: rgba(244, 244, 240, 0.66);
 }
-/* On a phone the days under a book in the shelf list were cut short - "Started 13 Dec · finish by…" - because the
-   line could not wrap. It wraps now, so the date she meant to finish is never the part that goes. */
-@media (max-width: 640px) {
-  .rows.books .w small.dates {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-  }
-}
 /* the hours and minutes boxes: wide enough for their own numbers, with the figure inside the border */
 #panel .rd-hm input {
   width: 3.4em;

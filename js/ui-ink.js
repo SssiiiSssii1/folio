@@ -5,7 +5,7 @@ import { inkSettings, PEN_COLORS, MARKER_COLORS, PENCIL_COLORS, PENCIL_GRADES, R
 import { $, choose, fill, slider } from './ui-common.js';
 import { drawTool } from './ui-pictures.js';
 
-const NAMES = { pen: 'Pen', pencil: 'Pencil', marker: 'Highlighter', ruler: 'Ruler highlighter', eraser: 'Eraser' };
+const NAMES = { pen: 'Pen', arrow: 'Arrow', pencil: 'Pencil', marker: 'Highlighter', ruler: 'Ruler highlighter', eraser: 'Eraser' };
 
 /**
  * The colours on the chart: pigments mixed from the three primaries, in two strengths (a deep row and a pale one), and
@@ -173,7 +173,10 @@ export class InkUI {
         b.style.color = css(this.inkRgb(tool));
         continue;
       }
-      if (b.firstChild && b.firstChild.tagName === 'CANVAS') drawTool(b.firstChild, kind, this.inkRgb(tool));
+      if (b.firstChild && b.firstChild.tagName === 'CANVAS') {
+        drawTool(b.firstChild, kind, this.inkRgb(tool));
+        if (tool === 'arrow') this.arrowMark(b.firstChild);
+      }
     }
     this.syncInkRow();
     this.syncMini();
@@ -237,6 +240,30 @@ export class InkUI {
     for (const b of row.querySelectorAll('[data-ink]')) b.setAttribute('aria-pressed', String(b.dataset.ink === now));
   }
 
+  /** A little arrowhead on the arrow pen's own picture, so the tray says which pen it is. */
+  arrowMark(canvas) {
+    const x = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    if (!W) return;
+    const [r, g, b] = this.inkRgb('arrow');
+    x.save();
+    x.strokeStyle = `rgb(${r},${g},${b})`;
+    x.fillStyle = `rgb(${r},${g},${b})`;
+    x.lineWidth = Math.max(1, W * 0.045);
+    x.beginPath();
+    x.moveTo(W * 0.34, H * 0.72);
+    x.lineTo(W * 0.72, H * 0.3);
+    x.stroke();
+    x.beginPath();
+    x.moveTo(W * 0.74, H * 0.28);
+    x.lineTo(W * 0.56, H * 0.34);
+    x.lineTo(W * 0.68, H * 0.46);
+    x.closePath();
+    x.fill();
+    x.restore();
+  }
+
   inkName(tool) {
     if (tool === 'eraser') return NAMES.eraser;
     const kind = TOOL_KIND[tool] || 'marker';
@@ -272,7 +299,7 @@ export class InkUI {
 
   /** The tool's name on its own: Highlighter, not Highlighter, yellow. */
   shortName(tool) {
-    const said = { pen: 'Pen', pencil: 'Pencil', yellow: 'Highlighter', ruler: 'Ruler', eraser: 'Eraser' };
+    const said = { pen: 'Pen', arrow: 'Arrow', pencil: 'Pencil', yellow: 'Highlighter', ruler: 'Ruler', eraser: 'Eraser' };
     return said[tool] || tool;
   }
 

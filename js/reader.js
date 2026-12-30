@@ -27,7 +27,7 @@ import { Pages } from './pages.js';
 import { Turning } from './turning.js';
 import { Gestures } from './gestures.js';
 import { View } from './reader-view.js';
-import { Words } from './words.js';
+import { Words, snapMark } from './words.js';
 import { Notes } from './note.js';
 import { Thumbs } from './thumbs.js';
 import { clamp, lerp, seg, easeInOutCubic, easeOutCubic, easeInOutSine, smoothDamp, smoothstep } from './anim.js';
@@ -219,6 +219,11 @@ export class Reader {
     app.shelf.openGapWidth = this.computeGapWidth();
 
     this.ink = new InkLayer(this.meta.id, d.Wp / d.Hp, (page) => this.onInkChanged(page), () => app.invalidate());
+    // the words are the reader's (words.js), so a highlight is trimmed to whole words here
+    this.ink.snapWords = (page, s) => {
+      const t = this.text && this.text.words(page);
+      if (t) snapMark(t, s);
+    };
     this.ink.onLost = () => app.ui.toast('No room left: your last marks could not be saved', 6000);
     this.ink.load().then(() => {
       this.refreshAllLeafTextures();

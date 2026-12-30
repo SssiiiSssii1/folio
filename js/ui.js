@@ -173,7 +173,10 @@ export class UI {
     const x = !top ? b.left + b.width / 2 - w / 2 : b.left < W / 2 ? b.left - 4 : b.right - w + 4;
     el.style.left = `${Math.round(clamp(x, 10, Math.max(10, W - w - 10)))}px`;
     el.style.top = top ? `${Math.round(b.bottom + 9)}px` : 'auto';
-    el.style.bottom = top ? 'auto' : `${Math.round(H - $('tray').getBoundingClientRect().top + (this.popped.id === 'ink-pop' ? 26 : 10))}px`;
+    // (the colour row sits on the tray, and a panel dropped to the tray's own top left a strip of it showing)
+    const row = document.getElementById('ink-row');
+    const foot = row && !row.hidden ? row.getBoundingClientRect().top : $('tray').getBoundingClientRect().top;
+    el.style.bottom = top ? 'auto' : `${Math.round(H - foot + (this.popped.id === 'ink-pop' ? 8 : 10))}px`;
     el.style.setProperty('--from', top ? '-8px' : '8px');
   }
 

@@ -78,6 +78,7 @@
     <button type="button" id="rb-rec" aria-label="Record a voice note" title="Record a voice note"></button>
     <button type="button" id="rb-hand" aria-label="Write in the margin" title="Write in the margin, in a hand"></button>
   </div>
+  <p class="tray-tool-name" id="tool-name" aria-live="polite"></p>
   <div class="tray-more">
     <button type="button" class="ib" id="rb-undo" data-i="undo" data-n="Undo" disabled></button>
     <button type="button" class="ib" id="rb-redo" data-i="redo" data-n="Redo" disabled></button>
@@ -85,6 +86,7 @@
   </div>
 </nav>
 <button type="button" id="tray-mini" aria-label="Tools"></button>
+<span id="tray-mini-name" hidden></span>
 <!-- The way to the translation that does not depend on the selection bar: it is in the app's own layer, at a
      fixed spot, so it shows wherever the selection is and whatever the browser does with its own selection UI. -->
 <button type="button" id="tr-chip" hidden><span data-i="translate"></span>Translate</button>

@@ -210,7 +210,13 @@ export class ReadingUI {
       const b = (books || []).find((x) => x.id === id) || app.metas.find((x) => x.id === id);
       if (!b) continue;
       const c = await coverPic(app, b, b.look, 140, { fit: 'contain', aspect: 42 / 60, paper: '#efe6d3' }).catch(() => null);
-      if (c && slot.isConnected) slot.replaceChildren(c);
+      if (c && slot.isConnected) {
+        // (the picture is drawn for a box this size: its own inline pixels would push it past the thumbnail's edge, and
+        //  the row would clip the right of the cover away — so the box's own size rules, and the drawing scales into it)
+        c.style.width = '';
+        c.style.height = '';
+        slot.replaceChildren(c);
+      }
     }
   }
 

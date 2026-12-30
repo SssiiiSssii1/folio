@@ -571,7 +571,9 @@ vec4 written(sampler2D map, vec2 uv, vec3 fibres, float pulp, float seen) {
   float soft = mix(0.66, 0.16, a.a);
   float dry = seen * (1.0 - smoothstep(0.88, 0.94, core)); // (lead never lies as thick as ink)
   float lead = mix(a.a * (1.0 + 0.035 * lay), smoothstep(1.0 - a.a - soft, 1.0 - a.a + soft, up), 0.8 * dry);
-  float soaked = a.a * (1.0 + 0.3 * edge + 0.15 * lay);
+  // A highlighter is a flat wash: it soaks in evenly and does not follow the paper's tooth, so the fibres' unevenness
+  // (lay) is left out of it. Only the faint darkening at the edge of the stroke stays, and less of that than before.
+  float soaked = a.a * (1.0 + 0.16 * edge);
   return vec4(a.rgb, clamp(mix(lead, soaked, dye), 0.0, 1.0));
 }
 // The same page on dark paper: what was light is dark, what was dark light, each colour staying the colour it was.

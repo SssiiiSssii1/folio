@@ -4734,7 +4734,7 @@ body[data-mode='reading'] #ledge {
   position: fixed;
   left: 50%;
   bottom: 26px;
-  z-index: 40;
+  z-index: 60;
   width: 132px;
   margin-left: -66px;
   padding: 8px 10px 4px;
@@ -4745,18 +4745,11 @@ body[data-mode='reading'] #ledge {
     linear-gradient(#fbf8f1, #f5efe1);
   box-shadow: 0 6px 18px rgba(40, 30, 18, 0.18);
   pointer-events: none;
-  opacity: 0;
-  transform: translateY(8px);
-  animation: kettle-in 700ms ease-out 260ms forwards;
+  opacity: 1;
+  transition: opacity 900ms ease-in;
 }
 .kettle.going {
-  animation: kettle-out 1100ms ease-in forwards;
-}
-@keyframes kettle-in {
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes kettle-out {
-  to { opacity: 0; transform: translateY(6px); }
+  opacity: 0;
 }
 .kettle-svg {
   display: block;
@@ -4877,4 +4870,44 @@ body[data-mode='reading'] #ledge {
 }
 .panel-body {
   padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---- the week as a garden: a seed for a day not read, a flower grown by the minutes ---- */
+.rd .rd-garden {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  margin-top: 4px;
+  padding-bottom: 6px;
+}
+.rd .ms-sprig {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.rd .ms-sprig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.rd .ms-sprig .ms-day {
+  display: block;
+  margin-top: 1px;
+  font: 400 11px/1 'Folio Serif', Georgia, serif;
+  letter-spacing: 0.06em;
+  color: rgba(36, 31, 28, 0.66);
+}
+.rd .ms-sprig.grown .ms-day {
+  color: rgba(36, 31, 28, 0.85);
+}
+.rd .ms-sprig.today .ms-day {
+  color: #8a2b2b;
+  font-weight: 700;
+}
+.rd .ms-sprig.sel {
+  outline: 1px solid rgba(138, 106, 42, 0.55);
+  outline-offset: 2px;
 }

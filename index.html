@@ -157,7 +157,7 @@ body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
 /* the ring that shows where a note in the list is written, for a moment after she taps its page */
 .spot-ring {
   position: fixed;
-  z-index: 60;
+  z-index: 9000;
   width: 46px;
   height: 46px;
   margin: -23px 0 0 -23px;
@@ -165,12 +165,11 @@ body[data-night] #panel:not([data-manuscript]) .sl span:last-child {
   border: 2px solid rgba(172, 36, 34, 0.8);
   box-shadow: 0 0 0 3px rgba(172, 36, 34, 0.14);
   pointer-events: none;
-  animation: spotRing 1.7s ease-out forwards;
+  animation: spotRing 2.4s ease-out forwards;
 }
 @keyframes spotRing {
-  0% { transform: scale(0.7); opacity: 0; }
-  18% { transform: scale(1); opacity: 1; }
-  70% { transform: scale(1); opacity: 1; }
+  0% { transform: scale(0.82); opacity: 0.95; }
+  60% { transform: scale(1); opacity: 0.95; }
   100% { transform: scale(1.12); opacity: 0; }
 }
 /* what is in her hand, above the tray: the ink is dark, so at the black wall it vanished into the tray */

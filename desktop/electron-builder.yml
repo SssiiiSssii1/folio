@@ -46,3 +46,9 @@ appImage:
 deb:
   packageName: folio-reader
   artifactName: Folio-${version}-linux-${arch}.${ext}
+
+publish:
+  provider: github
+  owner: Sun685
+  repo: folio
+  releaseType: release

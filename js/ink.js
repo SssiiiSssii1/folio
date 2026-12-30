@@ -30,7 +30,7 @@ export const PEN_COLORS = [
 ];
 // alpha is per colour: under multiply a pale yellow needs more ink than a pink to read the same
 export const MARKER_COLORS = [
-  { id: 'yellow', rgb: [255, 240, 130], a: 0.8, ui: '#f4e400', name: 'Yellow' },
+  { id: 'yellow', rgb: [255, 240, 130], a: 0.62, ui: '#f4e400', name: 'Yellow' },
   { id: 'pink', rgb: [255, 150, 200], a: 0.48, ui: '#ff5fa8', name: 'Pink' },
   { id: 'green', rgb: [176, 238, 142], a: 0.62, ui: '#5fd35a', name: 'Green' },
   { id: 'blue', rgb: [150, 208, 255], a: 0.55, ui: '#3fa9f5', name: 'Blue' },
@@ -80,8 +80,8 @@ export const RANGES = {
 const DEFAULTS = {
   pen: { color: 'ink', size: 1, pressure: 0.75, smooth: 0.3 },
   pencil: { color: 'graphite', grade: 'HB', size: 1, pressure: 0.8, smooth: 0.25 },
-  pink: { color: 'pink', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
-  yellow: { color: 'yellow', size: 1, pressure: 0.35, opacity: 1, tip: 'chisel', smooth: 0.35, lines: true },
+  pink: { color: 'pink', size: 1, pressure: 0.35, opacity: 0.9, tip: 'chisel', smooth: 0.35, lines: true },
+  yellow: { color: 'yellow', size: 1, pressure: 0.35, opacity: 0.9, tip: 'chisel', smooth: 0.35, lines: true },
   ruler: { color: 'yellow', size: 1, pressure: 0, opacity: 1, tip: 'chisel', smooth: 0, lines: true },
   eraser: { size: 1 },
 };
@@ -120,28 +120,10 @@ class InkSettings {
     const id = this.get(tool).color;
     return MARKER_COLORS.find((c) => c.id === id) || MARKER_COLORS[0];
   }
-  /**
-   * A highlighter's colour, kept light enough to read black ink through. She may mix any colour for it, but a band that
-   * goes darker than the text it covers is no use, so the colour is lifted toward white until it clears the floor.
-   */
-  liftForMarker(rgb) {
-    const lin = (v) => {
-      const c = v / 255;
-      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-    };
-    let out = rgb.slice(0, 3);
-    for (let i = 0; i < 12; i++) {
-      const L = 0.2126 * lin(out[0]) + 0.7152 * lin(out[1]) + 0.0722 * lin(out[2]);
-      if (L >= 0.42) break;
-      out = out.map((v) => Math.round(v + (255 - v) * 0.16));
-    }
-    return out;
-  }
   /** The colour a tool writes in now: the one she mixed for it, or the ink it is named for. */
   rgbOf(tool) {
     const st = this.get(tool);
-    const kind0 = TOOL_KIND[tool] || 'marker';
-    if (st.rgb) return kind0 === 'marker' ? this.liftForMarker(st.rgb) : st.rgb;
+    if (st.rgb) return st.rgb;
     const kind = TOOL_KIND[tool] || 'marker';
     if (kind === 'pen') return this.penColor().rgb;
     if (kind === 'pencil') return this.pencilColor().rgb || this.pencilGrade().rgb;
@@ -157,10 +139,8 @@ class InkSettings {
       return st.alpha != null ? st.alpha : base;
     }
     const base = Math.min(1, this.markerColor(tool).a * (st.opacity ?? 1));
-    const a = st.alpha != null ? st.alpha : base;
-    // one pass lays a band you can see: never so faint that it has to be gone over again, never so strong that it hides
-    // the words
-    return Math.max(0.5, Math.min(0.78, a));
+    // whatever she sets is what she gets: the opacity slider runs the whole way, and a colour she mixes is not adjusted
+    return st.alpha != null ? st.alpha : base;
   }
   /** A colour mixed here is hers: the tool is no longer "the yellow one", it is the one in this colour. */
   setColor(tool, rgb) {

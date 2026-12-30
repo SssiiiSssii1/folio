@@ -465,7 +465,13 @@ export class BookUI {
     for (const s of meta.bookmarks || []) rows.push({ page: pageOf(r.d.from, meta.pages, s), flag: s });
     const voices = await store.voicesFor(meta.id).catch(() => []);
     for (const v of voices) rows.push({ page: v.page || 1, voice: v, y: v.v ?? 0.5, voiceTitle: this.voiceTitle(v) });
-    for (const page of ink.pagesWithMarks()) for (const g of notesOn(ink.marks.get(page), ink.aspect)) rows.push({ page, ...g });
+    for (const page of ink.pagesWithMarks())
+      for (const g of notesOn(ink.marks.get(page), ink.aspect)) {
+        // (a note written in a hand is ink as well as a note: it is listed once, under Your notes, not twice - once as a
+        //  mark on the page and again as the note itself. Strokes of a note carry the note's id.)
+        if (g.strokes.length && g.strokes.every((s) => s.n)) continue;
+        rows.push({ page, ...g });
+      }
     rows.sort((a, b) => (meta.rtl ? b.page - a.page : a.page - b.page) || (a.flag != null ? -1 : a.y ?? 0) - (b.flag != null ? -1 : b.y ?? 0));
     const written = await this.writtenRows(meta.id);
     if (!rows.length && !written.count) {

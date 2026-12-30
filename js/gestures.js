@@ -111,7 +111,9 @@ export class Gestures {
       if (this.gesture && this.gesture.mode === 'pick') this.offerPicked();
       if (this.drawing && this.drawing.mode === 'follow') this.followEnd(false);
       if (this.gesture && this.gesture.mode === 'catch') this.brakeAll(false);
-      if (this.drawing) {
+      // a note already in the hand stays in it: two fingers then make it bigger, smaller or turned
+      const shaping = !!(this.drawing && this.drawing.mode === 'move' && this.ink.moving);
+      if (this.drawing && !shaping) {
         this.ink.cancel();
         this.drawing = null;
       }
@@ -119,6 +121,14 @@ export class Gestures {
       const [a, b] = [...this.pointers.values()];
       this.app.clearPeek();
       if (!hand) this.holdView();
+      if (shaping) {
+        this.gesture = {
+          mode: 'shape',
+          d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          a0: Math.atan2(b.y - a.y, b.x - a.x),
+        };
+        return;
+      }
       this.gesture = {
         mode: 'pinch',
         hand,
@@ -234,6 +244,14 @@ export class Gestures {
     p.far = Math.max(p.far || 0, Math.hypot(p.x - p.x0, p.y - p.y0));
     const g = this.gesture;
 
+    if (g && g.mode === 'shape' && this.pointers.size >= 2) {
+      const [a, b] = [...this.pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const turn = Math.atan2(b.y - a.y, b.x - a.x) - g.a0;
+      this.ink.pinchTo(dist / g.d0, turn);
+      this.app.invalidate();
+      return;
+    }
     if (g && g.mode === 'pinch' && this.pointers.size >= 2) {
       const [a, b] = [...this.pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -402,6 +420,15 @@ export class Gestures {
       this.updateBar();
       this.app.invalidate();
       if (!this.pointers.size) this.gesture = null;
+      return;
+    }
+    if (g && g.mode === 'shape') {
+      if (this.pointers.size < 2) {
+        this.ink.letGo();
+        this.drawing = null;
+        this.gesture = null;
+        this.app.invalidate();
+      }
       return;
     }
     if (g && g.mode === 'pinch') {

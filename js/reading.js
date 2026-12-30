@@ -271,7 +271,12 @@ export const CUT_WORDS = {
 };
 
 /** A day as it is written on a book: 12 Dec, 20 Jan. */
-export const shortDay = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+export const shortDay = (ms) => {
+  const s = new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  // Every month is three letters: en-GB says "Sept", which is the one month long enough to push the shelf's date line
+  // past its column. Three letters everywhere keeps the line on one line all year.
+  return s.replace(/[A-Za-z]{3,}/, (m) => m.slice(0, 3));
+};
 
 /**
  * The days a book has, in one line, the same words wherever the book is named: "Started 12 Dec · finish by 20 Jan"

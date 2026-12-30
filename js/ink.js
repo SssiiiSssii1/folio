@@ -262,8 +262,12 @@ export function makeStroke(tool, settings = inkSettings) {
 // A page's marks are drawn into a picture of it, about as fine as the page is on the screen, finer when zoomed in; the
 // page's own material then lets its paper take them (bookmats.js, `written`): graphite catches on the fibres that stand up
 // and ink creeps along them.
-const WIDE = 1600;
-const FINE = 2560;
+const WIDE = 1024;
+const FINE = 1536;
+// How many pages' marks are kept in memory at once. Each is a picture of the whole page: at 1024 across that is about
+// six megabytes, and a phone holds only so many. Before this, every page she had ever marked stayed in memory for the
+// life of the book, which is what ran an iPhone out of memory and closed the page.
+const KEEP_LAYERS = 4;
 
 export class InkLayer {
   constructor(bookId, pageAspect, onTexture, onDirty = null) {
@@ -339,13 +343,34 @@ export class InkLayer {
       return null;
     }
     let l = this.layers.get(page);
+    if (l) {
+      // (touched: it is the newest thing wanted)
+      this.layers.delete(page);
+      this.layers.set(page, l);
+    }
     if (!l) {
+      // the oldest page's marks go, rather than another page's being added on top of them
+      while (this.layers.size >= KEEP_LAYERS) {
+        const [oldPage, oldLayer] = this.layers.entries().next().value;
+        if (oldPage === page) break;
+        try {
+          oldLayer.tex.dispose();
+        } catch {
+          /* already gone */
+        }
+        this.dropBase && this.dropBase(oldLayer);
+        this.layers.delete(oldPage);
+      }
       const canvas = document.createElement('canvas');
       canvas.width = this.fine.has(page) ? FINE : WIDE;
       canvas.height = Math.round(canvas.width / this.aspect);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
+      tex.anisotropy = 4;
+      // A flat wash of colour needs no mipmaps: they cost a third more memory and, on a phone, they are what turns a
+      // clean edge into a dithered one as it shrinks. The page's own paper keeps its grain; the ink is laid on flat.
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
       // read back in small pieces while writing (see flush): keep it where reading back is cheap
       l = { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }), base: null, bctx: null, tex, dirty: true, baseDirty: true, full: true, rect: null };
       this.layers.set(page, l);

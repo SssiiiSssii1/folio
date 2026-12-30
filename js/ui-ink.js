@@ -365,7 +365,7 @@ export class InkUI {
         `<div class="keep" role="group" aria-label="Your colours"><span class="k">Kept</span>${kept
           .map((c, i) => `<button type="button" class="pig kept" data-pigment="${c.rgb.join(',')}" aria-label="Your colour ${i + 1}" title="Your colour" style="--pig:${css(c.rgb)}"><i data-forget="${i}" role="button" aria-label="Let it go" title="Let it go">×</i></button>`)
           .join('')}<button type="button" class="pig add" data-keep="1" aria-label="Keep this colour" title="Keep this colour">${ICON.plus}</button></div>`,
-        `<div class="pc-row"><span class="cur" aria-label="The colour in hand" style="--pig:${css(now)}"></span>${slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', cls: 'ck', style: `--tr:linear-gradient(90deg,${css(now, 0.06)},${css(now)})` })}<output class="pc-out" aria-label="Opacity">${Math.round(alpha * 100)}%</output></div>`,
+        `<div class="pc-row"><span class="cur" aria-label="The colour in hand" style="--pig:${css(now)}"></span><span class="pc-fixed">One strength, the same in every colour</span></div>`,
       ].join('');
       pop.dataset.grid = onGrid ? '1' : '0';
       this.drawInkPreview();
@@ -387,7 +387,8 @@ export class InkUI {
         ? `<div class="leads" role="radiogroup" aria-label="Lead">${PENCIL_GRADES.map((g) => `<button type="button" role="radio" data-grade="${g.id}" aria-checked="${g.id === st.grade}" aria-label="${g.name}" title="${g.name}"><canvas></canvas>${g.id}</button>`).join('')}</div>`
         : '',
       slider({ k: 'size', min: rng.size[0], max: rng.size[1], step: 0.05, value: st.size, name: 'Thickness', cls: 'wedge' }),
-      kind !== 'eraser'
+      kind === 'marker' ? `<div class="pc-row"><span class="pc-fixed">One strength, the same in every colour</span></div>` : '',
+      kind === 'pen' || kind === 'pencil'
         ? `<div class="pc-row">${slider({ k: 'alpha', min: 0.08, max: 1, step: 0.02, value: alpha, name: 'Opacity', style: `--tr:linear-gradient(90deg,${css(now, 0.12)},${css(now)})` })}<output class="pc-out" aria-label="Opacity">${Math.round(alpha * 100)}%</output></div>`
         : '',
       kind !== 'eraser' ? slider({ k: 'pressure', min: 0, max: 1, step: 0.05, value: st.pressure, name: 'How much it follows your pressure', from: 'press' }) : '',

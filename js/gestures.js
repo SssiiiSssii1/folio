@@ -161,6 +161,10 @@ export class Gestures {
         if (this.tool === 'eraser') {
           if (!this.tapOnly) this.ink.eraseAt(hit.page, hit.u, hit.v);
           this.drawing = { mode: 'erase', leaf: hit.leaf, front: hit.front, pen, id: e.pointerId };
+        } else if (this.tool === 'arrow' && !this.tapOnly && this.ink.grab(hit.page, hit.u, hit.v)) {
+          // the arrow in hand, set down on ink: it picks the writing up instead of drawing, so a note can be carried
+          // anywhere on the page. On blank paper the arrow still draws.
+          this.drawing = { mode: 'move', leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
         } else if (this.followFrom(hit)) {
           this.drawing = { mode: 'follow', leaf: hit.leaf, front: hit.front, page: hit.page, pen, id: e.pointerId };
         } else {
@@ -272,6 +276,7 @@ export class Gestures {
         const hit = this.hitPage(ev.clientX, ev.clientY);
         if (!hit || hit.leaf !== this.drawing.leaf || hit.front !== this.drawing.front) continue;
         if (this.drawing.mode === 'erase') this.ink.eraseAt(hit.page, hit.u, hit.v);
+        else if (this.drawing.mode === 'move') { if (hit.page === this.drawing.page) this.ink.dragTo(hit.u, hit.v); }
         else if (hit.page === this.drawing.page) this.ink.extend(hit.u, hit.v, penPressure(ev), penTilt(ev));
       }
       // draw a little ahead, to where the Pencil is predicted to be next (where the browser says)
@@ -391,6 +396,7 @@ export class Gestures {
         const last = this.hitPage(e.clientX, e.clientY);
         if (last) this.wrote = { at: performance.now(), ...last };
       }
+      if (this.drawing.mode === 'move') this.ink.letGo();
       if (this.drawing.mode === 'follow') this.followEnd(e.type !== 'pointercancel' && !only);
       this.drawing = null;
       this.updateBar();

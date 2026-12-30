@@ -19,7 +19,13 @@ const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 
 /** How high a highlighter's stroke stands on a line, of the page's height. */
-export const markHigh = (line) => Math.min(1.24 * line.h, 0.985 * line.pitch);
+export const markHigh = (line) => {
+  // The band covers the line's own box - where the letters actually stand - not a multiple of the type size: Arabic
+  // ascenders and descenders run well past 1.24 of the font height, and a band sized by the type leaves them sticking
+  // out above and below it. A little margin, and never so tall that it runs into the next line.
+  const box = (line.y1 - line.y0) * 1.06 + 0.05 * line.h;
+  return Math.min(box, 0.985 * line.pitch);
+};
 
 /** A highlighter's stroke along part of a line, drawn as a careful hand draws it: nearly straight, not quite. */
 export function alongLine(t, box, tool) {
@@ -57,6 +63,58 @@ function downLine(t, { line, a, b, x0, x1, y0, y1 }, s) {
   }
   s.t = plain(t.str.slice(a, b));
   return s;
+}
+
+/**
+ * A highlight ends on a word, not halfway through one. When she lifts, the far end of the stroke moves to the edge of
+ * the word she lifted in, and the near end to the start of the word she set it down in, so a mark drawn across a line
+ * covers whole words. The nib stands a little past the point it was lifted at, so both ends are pulled in by that much.
+ */
+export function snapMark(t, s) {
+  if (!t || !t.lines || !t.lines.length || !t.xs || !s || !s.pts || s.pts.length < 4) return false;
+  const pts = s.pts;
+  const n = pts.length;
+  if (Math.abs(pts[0] - pts[n - 2]) < 0.001) return false; // a tap, not a line
+  const back = 0.3 * (s.w || 0);
+  const wordBox = (u, v, last) => {
+    const at = letterAt(t, u, v, 1.1);
+    if (!at || at.line.down) return null;
+    const w = wordAt(t, at.i);
+    if (!w) return null;
+    const list = boxes(t, w[0], w[1]).filter((b) => !b.line.down);
+    return last ? list[list.length - 1] : list[0];
+  };
+  const rightward = pts[n - 2] > pts[0];
+  const far = rightward ? n - 2 : 0;
+  const near = rightward ? 0 : n - 2;
+  const eb = wordBox(pts[far], pts[far + 1], rightward);
+  const sb = wordBox(pts[near], pts[near + 1], !rightward);
+  let changed = false;
+  const put = (i, x) => {
+    const v = +x.toFixed(4);
+    if (Math.abs(v - pts[i]) > 0.0015) {
+      pts[i] = v;
+      changed = true;
+    }
+  };
+  if (eb) put(far, (rightward ? eb.x1 : eb.x0) + (rightward ? -back : back));
+  // and the band sits on the line rather than through the middle of it
+  for (let i = 0; i < n; i += 2) {
+    const at = letterAt(t, pts[i], pts[i + 1], 1.1);
+    if (at && !at.line.down) {
+      const mid = (at.line.y0 + at.line.y1) / 2;
+      if (Math.abs(mid - pts[i + 1]) > 0.0008) {
+        pts[i + 1] = +mid.toFixed(5);
+        changed = true;
+      }
+    }
+  }
+  if (sb) {
+    const x = (rightward ? sb.x0 : sb.x1) + (rightward ? back : -back);
+    // (one word, and the two ends would cross: leave the start where it is)
+    if (!(eb && (rightward ? x > pts[far] : x < pts[far]))) put(near, x);
+  }
+  return changed;
 }
 
 /** The words a highlighter's stroke lies on (one drawn free, or before strokes kept their words). */

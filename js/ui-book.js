@@ -121,7 +121,7 @@ export class BookUI {
       'book',
       '',
       `<div class="meter" id="f-way" hidden><i></i></div>
-       ${leftNote(meta)}
+       ${this.leftNote(meta)}
        <div id="f-finds" hidden></div>
        <div id="f-rest">
          <div class="seg" role="tablist">${outline.length ? t('contents', 'index', 'Contents') : ''}${t('pages', 'pages', 'Pages')}${t('notes', 'mark', 'Your notes')}${t('words', 'translate', 'My words')}<button type="button" data-act="all" aria-label="All books" title="All books">${ICON.shelf}</button></div>

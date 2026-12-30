@@ -566,7 +566,12 @@ vec4 written(sampler2D map, vec2 uv, vec3 fibres, float pulp, float seen) {
   float core = max(a.a, textureLod(map, uv + up1 * 2.4 / (px * max(1e-9, length(up1))), 0.0).a);
   float lay = 2.0 * (pulp + fibres.b - 1.0);
   float edge = a.a - textureLod(map, uv, log2(max(1.0, 0.045 * px.y / pageSize.y))).a;
-  float dye = smoothstep(0.2, 0.38, dot(a.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  // A wash is recognised by being a colour, not by how bright it is: a highlighter's dye is coloured whatever its depth
+  // (her deep blue is as much a wash as her yellow), while a pencil's lead is grey and a pen's black is no colour at all.
+  // Brightness alone read a dark highlighter as graphite, which is why one band came out flat and the next grainy.
+  float mx = max(max(a.rgb.r, a.rgb.g), a.rgb.b);
+  float mn = min(min(a.rgb.r, a.rgb.g), a.rgb.b);
+  float dye = smoothstep(0.18, 0.34, (mx - mn) / max(mx, 0.02));
   float up = clamp(0.5 + 2.7 * (fibres.b - 0.5) + 0.5 * (pulp - 0.5), 0.0, 1.0);
   float soft = mix(0.66, 0.16, a.a);
   float dry = seen * (1.0 - smoothstep(0.88, 0.94, core)); // (lead never lies as thick as ink)

@@ -209,7 +209,7 @@ export class ReadingUI {
       const id = slot.dataset.cover;
       const b = (books || []).find((x) => x.id === id) || app.metas.find((x) => x.id === id);
       if (!b) continue;
-      const c = await coverPic(app, b, b.look, 140).catch(() => null);
+      const c = await coverPic(app, b, b.look, 140, { fit: 'contain', aspect: 42 / 60, paper: '#efe6d3' }).catch(() => null);
       if (c && slot.isConnected) slot.replaceChildren(c);
     }
   }

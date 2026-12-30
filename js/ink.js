@@ -120,10 +120,28 @@ class InkSettings {
     const id = this.get(tool).color;
     return MARKER_COLORS.find((c) => c.id === id) || MARKER_COLORS[0];
   }
+  /**
+   * A highlighter's colour, kept light enough to read black ink through. She may mix any colour for it, but a band that
+   * goes darker than the text it covers is no use, so the colour is lifted toward white until it clears the floor.
+   */
+  liftForMarker(rgb) {
+    const lin = (v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    let out = rgb.slice(0, 3);
+    for (let i = 0; i < 12; i++) {
+      const L = 0.2126 * lin(out[0]) + 0.7152 * lin(out[1]) + 0.0722 * lin(out[2]);
+      if (L >= 0.42) break;
+      out = out.map((v) => Math.round(v + (255 - v) * 0.16));
+    }
+    return out;
+  }
   /** The colour a tool writes in now: the one she mixed for it, or the ink it is named for. */
   rgbOf(tool) {
     const st = this.get(tool);
-    if (st.rgb) return st.rgb;
+    const kind0 = TOOL_KIND[tool] || 'marker';
+    if (st.rgb) return kind0 === 'marker' ? this.liftForMarker(st.rgb) : st.rgb;
     const kind = TOOL_KIND[tool] || 'marker';
     if (kind === 'pen') return this.penColor().rgb;
     if (kind === 'pencil') return this.pencilColor().rgb || this.pencilGrade().rgb;
@@ -139,7 +157,10 @@ class InkSettings {
       return st.alpha != null ? st.alpha : base;
     }
     const base = Math.min(1, this.markerColor(tool).a * (st.opacity ?? 1));
-    return st.alpha != null ? st.alpha : base;
+    const a = st.alpha != null ? st.alpha : base;
+    // one pass lays a band you can see: never so faint that it has to be gone over again, never so strong that it hides
+    // the words
+    return Math.max(0.5, Math.min(0.78, a));
   }
   /** A colour mixed here is hers: the tool is no longer "the yellow one", it is the one in this colour. */
   setColor(tool, rgb) {
@@ -769,6 +790,8 @@ export class InkLayer {
     const dv = (L.rv - pts[pts.length - 1]) / this.aspect;
     if (!L.straight && du * du + dv * dv > 0.0006 * 0.0006) this.push(L.ru, L.rv, L.sp, L.st);
     this.live = null;
+    // a highlight stops on a word rather than in the middle of one (words.js)
+    if (this.snapWords && (TOOL_KIND[stroke.tool] || 'marker') === 'marker') this.snapWords(page, stroke);
     if (pts.length === 2) {
       // a dot
       pts.push(round4(pts[0] + 0.0005), pts[1]);
@@ -776,6 +799,17 @@ export class InkLayer {
       if (stroke.gf) stroke.gf.push(stroke.gf[0]);
     }
     const list = this.marks.get(page) || [];
+    // Going over a highlight again is not a second note: a marker stroke that lies on top of an earlier one in the same
+    // colour joins that note's session, so the notes panel shows one passage rather than one per pass.
+    if ((TOOL_KIND[stroke.tool] || 'marker') === 'marker') {
+      const under = list.findLast(
+        (o) => (TOOL_KIND[o.tool] || 'marker') === 'marker' && o.session != null && (o.c || []).join() === (stroke.c || []).join() && overEachOther(o, stroke),
+      );
+      if (under) {
+        stroke.session = under.session;
+        stroke.sat = under.sat;
+      }
+    }
     list.push(stroke);
     this.marks.set(page, list);
     this.did({ type: 'add', page, strokes: [stroke] });
@@ -913,6 +947,24 @@ export class InkLayer {
   }
 }
 
+/** Do two strokes lie over each other (the same passage)? Their boxes overlap and their middles are within a line. */
+function overEachOther(a, b) {
+  const box = (s) => {
+    let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+    for (let i = 0; i < s.pts.length; i += 2) {
+      x0 = Math.min(x0, s.pts[i]);
+      x1 = Math.max(x1, s.pts[i]);
+      y0 = Math.min(y0, s.pts[i + 1]);
+      y1 = Math.max(y1, s.pts[i + 1]);
+    }
+    return { x0, x1, y0, y1, my: (y0 + y1) / 2 };
+  };
+  const A = box(a);
+  const B = box(b);
+  const near = Math.max(a.w || 0, b.w || 0) * 0.6 || 0.008;
+  return A.x0 <= B.x1 + near && B.x0 <= A.x1 + near && Math.abs(A.my - B.my) <= Math.max(near * 2, 0.014);
+}
+
 // ------------------------------------------------------------------ washes: finds, and what is picked up
 const FIND = 'rgba(255, 205, 92, 0.62)';
 const FOUND = 'rgba(255, 148, 38, 0.86)'; // the one you are at
@@ -1006,7 +1058,7 @@ export function strokeLook(s) {
     rgb: s.c || legacy.rgb,
     alpha: s.a ?? legacy.alpha,
     tip: s.tip || 'round',
-    kind: TOOL_KIND[s.tool] || 'marker',
+    kind: s.tool === 'pencil' ? 'pencil' : TOOL_KIND[s.tool] || 'marker',
     cover: s.gf && s.gf.length ? s.gf.reduce((a, b) => a + b, 0) / s.gf.length : 1, // a pencil's average grain, for flat fills
   };
 }

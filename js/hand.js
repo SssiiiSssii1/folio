@@ -110,6 +110,10 @@ export function plan(stroke, aspect) {
   const a = aspect > 0 ? aspect : 0.72;
   const where = (stroke && stroke.where) || 'right';
   const text = String((stroke && stroke.text) || '');
+  // A note in a right-to-left script is never turned a quarter to run down the margin: turned, Arabic cannot be read.
+  // It lies flat and wraps to the margin's width instead, and Latin keeps the quarter turn.
+  const flat = where !== 'free' && isRtl(text);
+  const free = where === 'free' || flat;
   const key = `${text}|${size}|${a.toFixed(4)}|${where}|${(stroke.u ?? 0).toFixed(3)}`;
   const had = plans.get(key);
   if (had) return had;
@@ -124,14 +128,14 @@ export function plan(stroke, aspect) {
   let perCol = 1;
   let maxCols = 1;
   let runLen = Hc - 2 * padTop;
-  if (where === 'free') {
+  if (free) {
     const u = stroke.u == null ? 0.2 : stroke.u;
-    runLen = Math.max(CANON * 0.22, Math.min(0.46 * Wc, (0.985 - u) * Wc));
+    runLen = flat ? Math.max(CANON * 0.2, HAND_BAND * Wc) : Math.max(CANON * 0.22, Math.min(0.46 * Wc, (0.985 - u) * Wc));
     maxCols = 1;
   }
   for (let k = 0; k < 6; k++) {
     lineH = em * LINE;
-    if (where === 'free') {
+    if (free) {
       perCol = Math.max(1, Math.floor((Hc * 0.94) / lineH));
     } else {
       perCol = Math.max(1, Math.floor(runLen / lineH));
@@ -139,14 +143,14 @@ export function plan(stroke, aspect) {
     }
     ctx.font = fontOf(em);
     lines = wrap(text, runLen, ctx);
-    if (where === 'free') {
+    if (free) {
       if (lines.length * lineH <= Hc * 0.94) break;
     } else if (Math.ceil(lines.length / perCol) <= maxCols) break;
     if (em <= size * CANON * HAND_BIGGER * 0.74) break;
     em *= 0.9;
   }
   let shown = lines.length;
-  if (where === 'free') shown = Math.min(lines.length, Math.max(1, Math.floor((Hc * 0.94) / (em * LINE))));
+  if (free) shown = Math.min(lines.length, Math.max(1, Math.floor((Hc * 0.94) / (em * LINE))));
   else {
     const cols = Math.max(1, Math.min(maxCols, Math.ceil(lines.length / perCol)));
     shown = Math.min(lines.length, perCol * cols);
@@ -157,9 +161,9 @@ export function plan(stroke, aspect) {
   const cols = Math.max(1, Math.ceil(shown / perCol));
   // a note turned into a margin runs ALONG the page for as long as its longest line is, and ACROSS it by its columns;
   // a note flat on the page is the other way round
-  const along = where === 'free' ? (shown * lineH + em * 0.4) / Hc : (widest + em * 0.6) / Hc;
-  const across = where === 'free' ? (widest + em * 0.6) / Wc : (cols * lineH + em * 1.05) / Wc;
-  const p = { em, lineH, perCol, lines: lines.slice(0, shown), clipped: lines.length > shown, blockW: across, blockH: along, across, along, where };
+  const along = free ? (shown * lineH + em * 0.4) / Hc : (widest + em * 0.6) / Hc;
+  const across = free ? (widest + em * 0.6) / Wc : (cols * lineH + em * 1.05) / Wc;
+  const p = { em, lineH, perCol, lines: lines.slice(0, shown), clipped: lines.length > shown, blockW: across, blockH: along, across, along, where, flat };
   if (plans.size > 160) plans.clear();
   plans.set(key, p);
   return p;
@@ -352,6 +356,7 @@ export function drawHand(ctx, s, W, H) {
   const r = rng((s.seed >>> 0) || handSeed(s.note || text));
   const rtl = isRtl(text);
   const where = p.where;
+  const flat = !!p.flat;
   let u = s.u == null ? (where === 'left' ? 1 - HAND_EDGE : HAND_EDGE) : s.u;
   let v = s.v == null ? HAND_TOP : s.v;
   // A note that points at words she selected sits beside them: outside the end of the selection on the side the page has
@@ -386,9 +391,11 @@ export function drawHand(ctx, s, W, H) {
     const j3 = r();
     const j4 = r();
     ctx.save();
-    if (where === 'free') {
+    if (where === 'free' || flat) {
       // (a note she placed by tapping starts exactly at her point; a fitted one is nudged clear of the words)
-      ctx.translate(u * W + (s.exact ? 0 : em * 0.3) + j2 * em * 0.05, v * H + (s.exact ? 0 : em * 0.85) + i * lineH);
+      // (a right-to-left note in the right margin lies flat and is set back from the page's edge, so it stays on the page)
+      const back = flat && where !== 'left' ? ctx.measureText(line).width : 0;
+      ctx.translate(u * W + (s.exact ? 0 : em * 0.3) + j2 * em * 0.05 - back, v * H + (s.exact ? 0 : em * 0.85) + i * lineH);
       ctx.rotate(j1 * 0.012);
     } else {
       const col = Math.floor(i / p.perCol);

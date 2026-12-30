@@ -340,7 +340,11 @@ export class BookUI {
     let to = Math.min(s.hits.length, from + AT_ONCE);
     const rows = (a, b) => s.hits.slice(a, b).map((h, k) => row(h, a + k)).join('');
     const top = this.panelBody.scrollTop;
-    box.innerHTML = `${from ? `<button type="button" class="btn more" aria-label="The ones before">${ICON.up}</button>` : ''}<ul class="rows finds">${rows(from, to)}</ul><i class="end"></i>`;
+    // The strip over the finds is a way through them, not an empty pill with one arrow: earlier ones on the left,
+    // where she is in the list in the middle, the next one on the right.
+    const at = s.at >= 0 ? s.at + 1 : 1;
+    const next = s.at + 1 < s.hits.length ? s.at + 1 : 0;
+    box.innerHTML = `<div class="finds-nav">${from ? `<button type="button" class="btn more" aria-label="The ones before">${ICON.up}</button>` : '<i class="sp"></i>'}<span class="finds-at">${at} of ${s.hits.length}</span><button type="button" class="btn nx" data-find="${next}" aria-label="The next one">${ICON.down}</button></div><ul class="rows finds">${rows(from, to)}</ul><i class="end"></i>`;
     const list = box.querySelector('ul');
     const before = box.querySelector('.more');
     if (before)

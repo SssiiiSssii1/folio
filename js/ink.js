@@ -680,8 +680,12 @@ export class InkLayer {
       const s = list[i];
       if (!s || !s.text || typeof s.u !== 'number') continue;
       const p = plan(s, a);
-      const w = Math.max(0.02, p.blockW || 0.2);
-      const h = Math.max(0.02, p.blockH || 0.06);
+      const rc = Math.abs(Math.cos(s.rot || 0));
+      const rs = Math.abs(Math.sin(s.rot || 0));
+      const bw = Math.max(0.02, p.blockW || 0.2);
+      const bh = Math.max(0.02, p.blockH || 0.06);
+      const w = bw * rc + bh * rs;
+      const h = bw * rs + bh * rc;
       const u0 = s.where === 'free' || p.flat ? s.u : Math.min(s.u, s.u - w);
       const v0 = s.v;
       if (u >= u0 - 0.012 && u <= u0 + w + 0.012 && v >= v0 - 0.012 && v <= v0 + h + 0.012) {
@@ -793,6 +797,7 @@ export class InkLayer {
         s.pts[j + 1] = round4(M.c.v + (dx * sin + dy * cos) / a + dv);
       }
       if (typeof M.was[i].w === 'number') s.w = round5(M.was[i].w * k);
+      if (s.text) s.rot = round4((M.was[i].rot || 0) + (turn || 0));
       if (s.text && typeof M.was[i].u === 'number') {
         const ax = (M.was[i].u - M.c.u) * k;
         const ay = (M.was[i].v - M.c.v) * a * k;
@@ -829,7 +834,7 @@ export class InkLayer {
         this.invalidate(M.page);
         return;
       }
-      if (this.onNotePosed) this.onNotePosed(M.noteId, { u: s.u, v: s.v, w: s.w });
+      if (this.onNotePosed) this.onNotePosed(M.noteId, { u: s.u, v: s.v, w: s.w, rot: s.rot || 0 });
       this.last = { page: M.page, at: performance.now() };
       const l = this.layers.get(M.page);
       if (l) l.baseDirty = true;
@@ -841,7 +846,7 @@ export class InkLayer {
       M.group.forEach((s, i) => {
         s.pts = M.was[i].pts.slice();
         if (s.txt && M.was[i].txt) { s.txt.x = M.was[i].txt.x; s.txt.y = M.was[i].txt.y; }
-        if (s.text && typeof M.was[i].u === 'number') { s.u = M.was[i].u; s.v = M.was[i].v; if (typeof M.was[i].w === 'number') s.w = M.was[i].w; }
+        if (s.text && typeof M.was[i].u === 'number') { s.u = M.was[i].u; s.v = M.was[i].v; if (typeof M.was[i].w === 'number') s.w = M.was[i].w; s.rot = M.was[i].rot || 0; }
       });
     } else {
       this.did({ type: 'swap', page: M.page, was: M.was, strokes: M.group });

@@ -312,9 +312,13 @@ export class InkUI {
   /** Tap: take a tool up or put it back. With settings open, a tap on another tool shows that one's. */
   toolTap(tool) {
     const r = this.app.reader;
+    // Settings open over the tray: a tap on a tool takes that tool up and puts the settings away. Opening the next
+    // tool's settings here instead left the old tool in hand and the panel over the tray, so she had to tap again and
+    // again before the highlighter was the thing in her hand.
     if (this.popped && this.popped.id === 'ink-pop') {
-      if (this.inkTool === tool) this.toggleInkPop(false);
-      else this.toolSettings(tool);
+      this.toggleInkPop(false);
+      if (tool && r.tool !== tool) r.setTool(tool);
+      this.pokeChrome();
       return;
     }
     // (tap the tool that is already in your hand, and its settings open: the hold does the same, but a hold is

@@ -111,16 +111,6 @@ export function mountExtrasPlus() {
       }, 250);
     };
   });
-  btn('focus', () => {
-    document.body.classList.toggle('folio-focus');
-    let style = document.getElementById('folio-focus-style');
-    if (!style) {
-      style = document.createElement('style');
-      style.id = 'folio-focus-style';
-      style.textContent = 'body.folio-focus header,body.folio-focus nav,body.folio-focus #extras-plus-bar{opacity:.12;transition:opacity .3s}body.folio-focus #extras-plus-bar:hover{opacity:1}body.folio-focus::after{content:"Focus — press F or tap Focus again to exit";position:fixed;top:12px;left:50%;transform:translateX(-50%);background:rgba(43,33,24,.85);color:#f7f3ea;padding:6px 14px;border-radius:999px;font:13px Georgia,serif;z-index:10001}';
-      document.head.append(style);
-    }
-  });
   const items = document.createElement('div');
   items.id = 'extras-items';
   items.style.cssText = 'display:none;flex-direction:column;align-items:flex-start;gap:6px';
@@ -234,7 +224,6 @@ function mountMore() {
   if (Date.now() - last > 7 * 86400000) setTimeout(() => panel(t('backup'), `<p>${lang === 'ar' ? 'مر أسبوع منذ آخر نسخة احتياطية.' : 'A week since your last backup.'}</p>`), 3000);
   addEventListener('keydown', (e) => {
     if (e.target.matches('input,textarea,[contenteditable]')) return;
-    if (e.key === 'f') document.body.classList.toggle('folio-focus');
     if (e.key === 'n') document.body.classList.toggle('folio-night-paper');
     if (e.key === 'Escape') document.getElementById('extras-plus')?.remove();
   });

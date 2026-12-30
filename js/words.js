@@ -375,11 +375,19 @@ export class Words {
   /** A finger (or the mouse) went down on a page: held still on a word, it picks that up. */
   armHold(hit, p) {
     clearTimeout(this.holdT);
-    if (!hit || this.tool || this.fan || !this.text) return;
-    this.text.words(hit.page); // (have its words ready by then)
+    if (!hit || this.tool || this.fan) return;
+    if (this.text) this.text.words(hit.page); // (have its words ready by then)
     this.holdT = setTimeout(() => {
       if (!this.active || this.phase !== 'reading' || this.pointers.size !== 1 || !this.pointers.has(p.id) || Math.hypot(p.x - p.x0, p.y - p.y0) > STILL) return;
-      const t = this.text.words(hit.page);
+      // held still on a note: it comes up in the hand, to be carried or shaped, with no tool armed
+      if (this.ink && this.ink.grab(hit.page, hit.u, hit.v)) {
+        this.drawing = { mode: 'move', leaf: hit.leaf, front: hit.front, page: hit.page, pen: false, id: p.id };
+        this.app.ui.writing();
+        this.app.invalidate();
+        return;
+      }
+      const t = this.text && this.text.words(hit.page);
+      if (!t) return;
       const at = letterAt(t, hit.u, hit.v, 0.5);
       const w = at && wordAt(t, at.i);
       if (!w) return;

@@ -322,7 +322,6 @@ export class ReadingUI {
            ${
              books.length
                ? books
-                   .slice(0, 3)
                    .map((b) => {
                      const p = progressOf(b);
                      const late = b.dueAt && b.dueAt < Date.now() - 864e5;
@@ -373,7 +372,7 @@ export class ReadingUI {
          </section>
        </div>`,
     );
-    this.paintCovers(body, books.slice(0, 3));
+    this.paintCovers(body, books); // (every book she has begun, not the last three)
     this.paintMonthCovers(body);
     body.classList.add('rd-body');
     // the sheet opens at its head, so the week's candles are whole rather than cut off above the fold

@@ -69,6 +69,12 @@ export const TOOL_KIND = { pen: 'pen', pencil: 'pencil', pink: 'marker', yellow:
 // text is one stroke and not a wobble. `straight` is kept on the stroke, so a mark made with it is drawn as it was.
 export const STRAIGHT = new Set(['ruler']);
 const BASE_W = { pen: 2.4 / 1024, marker: 21 / 1024 };
+/**
+ * How strong a highlight is, for every colour and every stroke. One number, not a slider: a wash light enough that the
+ * page's black letters keep their edge through it, strong enough that the band reads at a glance. The colour multiplies,
+ * so the letters themselves stay as dark as they were printed and only the paper between them takes the tint.
+ */
+export const MARK_ALPHA = 0.4;
 // ranges for the settings sliders (size is a multiple of the base width)
 export const RANGES = {
   pen: { size: [0.4, 3.5] },
@@ -138,9 +144,7 @@ class InkSettings {
       const base = this.pencilColor().a || this.pencilGrade().a;
       return st.alpha != null ? st.alpha : base;
     }
-    const base = Math.min(1, this.markerColor(tool).a * (st.opacity ?? 1));
-    // whatever she sets is what she gets: the opacity slider runs the whole way, and a colour she mixes is not adjusted
-    return st.alpha != null ? st.alpha : base;
+    return MARK_ALPHA;
   }
   /** A colour mixed here is hers: the tool is no longer "the yellow one", it is the one in this colour. */
   setColor(tool, rgb) {

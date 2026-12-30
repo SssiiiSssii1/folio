@@ -2,7 +2,7 @@
 // a few spreads kept either side of your place. A scan whose pages take long to unpack gets a second worker, the pages
 // ahead are got ready while you read, and what is done is kept (pagestore.js). Mixed into Reader (reader.js).
 import { clamp } from './anim.js';
-import { canvasToBlob, innerMargin, innerOf, marginTone, PAINTS_ITSELF, openBookPdf, renderPageToCanvas, renderQueue, TONE_V, toneOf } from './pdfdoc.js';
+import { canvasToBlob, innerMargin, innerOf, insetPage, marginTone, PAINTS_ITSELF, openBookPdf, renderPageToCanvas, renderQueue, TONE_V, toneOf } from './pdfdoc.js';
 import { firstInside, onRight } from './leaves.js';
 import * as pagestore from './pagestore.js';
 import * as store from './store.js';
@@ -290,13 +290,15 @@ export class Pages {
         if (this.visit !== visit) throw new Error('stale');
         if (canvas.typed && press !== this.press) throw new Error('stale'); // (on another paper by now: asked for again)
         const took = canvas.took || performance.now() - t;
+        // (the book's own margins: the page inside its sheet, with blank paper round it to write on)
+        const sheet = insetPage(canvas, this.meta.margin || 0);
         if (took > HEAVY && keep) {
           this.heavy = true;
           this.moreHands();
-          const blob = canvas.later ? canvas.later.then((m) => m.whole) : canvasToBlob(canvas, 'image/jpeg', 0.93); // (as the canvas is now: it may be let go of right after)
-          blob.then((b) => b && pagestore.put(meta.id, n, height, b, canvas.typed ? press.key : null)).then((ok) => ok && this.visit === visit && this.kept.set(n, height));
+          const blob = sheet.later ? sheet.later.then((m) => m.whole) : canvasToBlob(sheet, 'image/jpeg', 0.93); // (as the canvas is now: it may be let go of right after)
+          blob.then((b) => b && pagestore.put(meta.id, n, height, b, sheet.typed ? press.key : null)).then((ok) => ok && this.visit === visit && this.kept.set(n, height));
         }
-        return canvas;
+        return sheet;
       },
     });
   }

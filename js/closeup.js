@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { NC, NR } from './airleaf.js';
 import { lerp } from './anim.js';
 import { closeUps } from './bookmats.js';
-import { renderPageToCanvas, renderQueue } from './pdfdoc.js';
+import { insetPage, renderPageToCanvas, renderQueue } from './pdfdoc.js';
 
 const REST = 0.12; // s: so long the view has all but stood still. It is looked at now
 const DOTS = { touch: 11e6, desk: 14e6 }; // the most dots all pieces have together
@@ -192,8 +192,9 @@ export class CloseUp {
         if (!canvas.data) canvas.width = canvas.height = 1;
         return;
       }
+      const sheet = insetPage(canvas, r.meta.margin || 0);
       await new Promise((done) =>
-        r.carrier.send(canvas, () => true, (tex) => {
+        r.carrier.send(sheet, () => true, (tex) => {
           if (still()) this.lay(w, canvas.piece, tex, high);
           else tex.dispose();
           done();

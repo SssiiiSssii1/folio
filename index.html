@@ -16,6 +16,34 @@
 <link rel="preload" href="fonts/folio-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+<style>
+/* what is in her hand, said in words: a pencil and a highlighter make very different marks */
+.tray-tool-name {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  margin: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 400 10px/1.2 var(--serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(36, 31, 28, 0.6);
+}
+#tray-mini-name {
+  position: fixed;
+  left: 50%;
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  pointer-events: none;
+  font: 400 10px/1.2 var(--serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(240, 236, 226, 0.72);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+</style>
 </head>
 <!-- .s: only on the shelf; .r: only while a book is open. Icons and names: ui.js -->
 <body data-theme="light" data-mode="shelf">

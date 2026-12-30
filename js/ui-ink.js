@@ -239,7 +239,7 @@ export class InkUI {
           (c) =>
             `<button type="button" class="swatch" data-ink="${c.id}" aria-label="${c.name}" title="${c.name}" style="--ink:${kind === 'marker' ? c.ui : css(c.rgb)}"></button>`,
         )
-        .join('') + `<button type="button" class="swatch more" data-more="1" aria-label="All the colours" title="All the colours">${ICON.pages}</button>`;
+        .join('') + `<button type="button" class="swatch more" data-more="1" aria-label="All the colours" title="All the colours"><b aria-hidden="true">+</b></button>`;
     }
     row.setAttribute('aria-label', kind === 'pen' ? 'Ink colour' : 'Highlighter colour');
     row.hidden = false;

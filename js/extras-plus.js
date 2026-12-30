@@ -241,3 +241,36 @@ function mountMore() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(mountMore, 50));
 else setTimeout(mountMore, 50);
+
+const UI_STR = {
+  'All books': 'كل الكتب', 'Search your books': 'ابحث في كتبك', 'Arrange the shelf': 'ترتيب الرف',
+  'About this book': 'عن هذا الكتاب', 'Light and room': 'الإضاءة والغرفة', 'Add books': 'إضافة كتب',
+  'Settings': 'الإعدادات', 'Tools': 'الأدوات', 'Books from this device': 'كتب من هذا الجهاز',
+  'A book from the web': 'كتاب من الويب', 'Free books to fetch': 'كتب مجانية', 'Add a whole folder': 'إضافة مجلد كامل',
+  'Nothing here yet — fetch a free book, or drop one in.': 'لا شيء هنا بعد — اجلب كتابًا مجانيًا أو أسقط واحدًا.',
+  'Back to the shelf': 'عودة إلى الرف', 'Contents and notes': 'المحتويات والملاحظات',
+  'Search in this book': 'ابحث في هذا الكتاب', 'Type': 'الخط', 'Light': 'الإضاءة',
+  'Bookmark this page': 'وضع علامة', 'More': 'المزيد', 'Next page': 'الصفحة التالية', 'Previous page': 'الصفحة السابقة',
+  'Your notes': 'ملاحظاتك', 'Go on reading': 'تابع القراءة', 'Export library': 'تصدير المكتبة', 'Import library': 'استيراد المكتبة',
+};
+const UI_REV = Object.fromEntries(Object.entries(UI_STR).map(([en, ar]) => [ar, en]));
+function localizeUi() {
+  const map = lang === 'ar' ? UI_STR : UI_REV;
+  document.querySelectorAll('button, a, h1, h2, h3, label, span, p').forEach((el) => {
+    if (el.children.length) return;
+    const text = el.textContent.trim();
+    if (map[text]) el.textContent = map[text];
+    const label = el.getAttribute?.('aria-label');
+    if (label && map[label]) el.setAttribute('aria-label', map[label]);
+    const title = el.getAttribute?.('title');
+    if (title && map[title]) el.setAttribute('title', map[title]);
+  });
+}
+const uiObserver = new MutationObserver(() => { if (lang === 'ar') localizeUi(); });
+function startLocalize() {
+  localizeUi();
+  uiObserver.observe(document.body, { childList: true, subtree: true });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(startLocalize, 100));
+else setTimeout(startLocalize, 100);
+document.addEventListener('click', () => setTimeout(localizeUi, 300));

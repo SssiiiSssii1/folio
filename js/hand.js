@@ -382,6 +382,34 @@ export function drawHand(ctx, s, W, H) {
     return;
   }
   ctx.font = fontOf(em);
+  // Nothing of a note is cut by the edge of the page: the block is measured with the face it is about to be drawn in,
+  // and the whole note is moved in by however much it would have hung over - across the page and down it.
+  {
+    const edge = 0.006;
+    const n = Math.max(1, p.lines.length);
+    let maxW = 0;
+    for (const line of p.lines) if (line) maxW = Math.max(maxW, ctx.measureText(line).width);
+    if (where === 'free' || flat) {
+      // (Latin is written in pen strokes, which run a little wider than the face's own measure: leave them room)
+      const widest = maxW * 1.2 + em * 0.9;
+      const tall = (n - 1) * lineH + em * 1.3;
+      if (u * W + widest > W * (1 - edge)) u = Math.max(edge, (W * (1 - edge) - widest) / W);
+      if (v * H + tall > H * (1 - edge)) v = Math.max(edge, (H * (1 - edge) - tall) / H);
+    } else {
+      const cols = Math.max(1, Math.ceil(n / Math.max(1, p.perCol)));
+      const across = cols * lineH + em * 1.05;
+      const along = maxW + em * 0.6;
+      if (where === 'right') {
+        if (u * W - across < W * edge) u = Math.min(1 - edge, (across + W * edge) / W);
+        if (v * H + along > H * (1 - edge)) v = Math.max(edge, (H * (1 - edge) - along) / H);
+      } else {
+        if (u * W + across > W * (1 - edge)) u = Math.max(edge, (W * (1 - edge) - across) / W);
+        if ((v + p.along) * H > H * (1 - edge)) v = Math.max(edge, 1 - edge - p.along);
+      }
+    }
+    if (u < edge) u = edge;
+    if (v < edge) v = edge;
+  }
   for (let i = 0; i < p.lines.length; i++) {
     const line = p.lines[i];
     if (!line) continue;

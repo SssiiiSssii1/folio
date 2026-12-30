@@ -3,7 +3,6 @@
 import { ICON, nameIt } from './icons.js';
 import { status as statusOf } from './arrange.js';
 import { dateLine } from './reading.js';
-import { setTurnSound, turnSound, warm } from './sound.js';
 import { sectionsOf } from './arrange.js';
 import { fromOf, pageOf, readTo } from './leaves.js';
 import { BINDINGS, bindingKind, defaultBinding, setDefaultBinding } from './binding.js';
@@ -330,7 +329,7 @@ export class PanelUI {
          <section><h3>Paper</h3><div id="pe-lib"></div></section>
          <section><div class="line"><span>Wears as you read</span><button type="button" class="switch" id="st-wear" role="switch" aria-checked="${app.livingWear}" aria-label="Books wear as you read them"></button></div>
          <div class="line"><span>Strong shine-through</span><button type="button" class="switch" id="st-through" role="switch" aria-checked="${app.strongThrough}" aria-label="The other side’s print shows through more strongly"></button></div>
-         <div class="line"><span>Page-turn sound<br><span class="quiet">A sheet of paper turning, when a page goes over. Off unless you turn it on.</span></span><button type="button" class="switch" id="st-sound" role="switch" aria-checked="${turnSound()}" aria-label="A sound when a page turns"></button></div></section>
+         </section>
          <section><h3>New books</h3><div class="kinds" id="st-bind" role="radiogroup" aria-label="Binding for new books">${this.kinds(defaultBinding(), '#6b2238')}</div></section>
 
          <section><h3>Translate</h3>
@@ -376,17 +375,6 @@ export class PanelUI {
           build.textContent = 'Build: not readable on this device';
         }
       })();
-    const sound = body.querySelector('#st-sound');
-    sound.addEventListener('click', () => {
-      const on = !turnSound();
-      setTurnSound(on);
-      sound.setAttribute('aria-checked', String(on));
-      if (on) {
-        warm();
-        // (a turn's worth of paper, so she hears what she has just switched on)
-        import('./sound.js').then((m) => m.playTurn()).catch(() => {});
-      }
-    });
     const through = body.querySelector('#st-through');
     through.addEventListener('click', () => {
       app.setStrongThrough(!app.strongThrough);
@@ -671,6 +659,16 @@ export class PanelUI {
          <section><div class="covers" id="d-covers"></div></section>
          ${meta.text ? '' : `<section><div class="line"><span>Right to left</span><button type="button" class="switch" id="d-rtl" role="switch" aria-checked="${!!meta.turned}" aria-label="The book is read from right to left"></button></div></section>`}
          ${meta.text ? `<section><button type="button" class="more" data-act="type">${ICON.type}<span>Type</span>${ICON.right}</button></section>` : ''}
+         <section><h3>Margins</h3>
+           <div class="margins" id="d-margins" role="radiogroup" aria-label="Room around the print">${[
+             ['none', 'None', 0],
+             ['small', 'Small', 0.045],
+             ['medium', 'Medium', 0.08],
+             ['large', 'Large', 0.12],
+           ]
+             .map(([k, name, m]) => `<button type="button" role="radio" data-margin="${m}" aria-label="${name}" title="${name}" aria-checked="${Math.abs((meta.margin || 0) - m) < 0.001}">${name}</button>`)
+             .join('')}</div>
+           <p class="quiet">Room around the print, for writing in. The page is drawn smaller inside its own sheet.</p></section>
          <section><h3>Paper</h3><div id="pe-book"></div><button type="button" class="btn" data-act="paper-lib"${meta.paper ? '' : ' hidden'}>Like the others</button></section>
          <section><p class="quiet">${esc(meta.fileName || '')}<br>${bytes(meta.size)}, ${meta.turned || meta.pages} pages</p>
            <div class="confirm" style="margin-top:12px"><button type="button" class="btn" data-act="export" aria-label="Export the PDF with its marks" title="Export the PDF with its marks" style="flex:1">${ICON.share}</button><div style="flex:1">${binRow('remove', 'Remove the book', 'Remove it, with its marks')}</div></div></section>
@@ -744,6 +742,14 @@ export class PanelUI {
     sec.addEventListener('change', () => app.setBookSection(meta, sec.value));
     if (meta.text) q('[data-act="type"]').addEventListener('click', () => this.openType(meta));
     q('[data-act="export"]').addEventListener('click', () => app.exportBook(meta));
+    const margins = q('#d-margins');
+    if (margins) margins.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-margin]');
+      if (!b) return;
+      const m = parseFloat(b.dataset.margin) || 0;
+      for (const x of margins.querySelectorAll('[data-margin]')) x.setAttribute('aria-checked', String(x === b));
+      app.setBookMargin(meta, m);
+    });
     const rtl = q('#d-rtl');
     if (rtl) rtl.addEventListener('click', async () => {
       if (rtl.disabled) return;

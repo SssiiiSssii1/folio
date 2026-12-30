@@ -908,6 +908,30 @@ export class NotesUI {
    * Her margin notes, drawn into the page's own ink (ink.js, hand.js): the same note, the same writing, whether the page
    * is on the screen, in a screenshot or in the PDF she shares. Called when the book opens and whenever a note changes.
    */
+  /** Where her fingers left a note, and how big they made it: kept on the page as she set it, and saved. */
+  async notePosed(id, pose) {
+    const r = this.app.reader;
+    if (!id || !r || !r.meta) return;
+    const list = await this.writtenNotes(r.meta.id).catch(() => []);
+    const note = list.find((n) => n.id === id);
+    if (!note || !pose) return;
+    note.hand = true;
+    if (note.handWhere !== 'tap') note.handWhere = 'tap';
+    note.handU = Math.max(0.006, Math.min(0.994, pose.u));
+    note.handV = Math.max(0.006, Math.min(0.994, pose.v));
+    if (typeof pose.w === 'number') note.handW = Math.max(0.008, Math.min(0.09, pose.w));
+    delete note.handRef;
+    delete note.handPointer;
+    try {
+      await store.putNote(note);
+    } catch {
+      this.toast('No room left on this device: the note could not be saved.', 6000);
+      return;
+    }
+    this.forgetNotes();
+    this.afterNotesChanged(note.page);
+  }
+
   async syncHand() {
     const r = this.app.reader;
     if (!r || !r.isOpen || !r.meta || !r.ink) return;
@@ -924,6 +948,8 @@ export class NotesUI {
     }
     if (!r.isOpen || !r.ink) return;
     r.ink.setHand(hand.handStrokes(list, (r.meta && r.meta.aspect) || 0.72));
+    // (a note carried or shaped by her fingers tells us where it landed, once, when she lets go)
+    r.ink.onNotePosed = (id, pose) => this.notePosed(id, pose);
     // the page's words may not have been read yet when the book opens: lay the notes again once they are, so an arrow is
     // routed round the text rather than drawn straight through it
     const wants = list.some((n) => n && (n.handSel || n.handArrow) && !n.handLines);

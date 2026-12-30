@@ -647,6 +647,22 @@ function sprig(day, today) {
  * minutes read on it, and beneath the grid the days written out in full, each with the book or the two or three books
  * she read in it that day. The month turns a month at a time, and never past today.
  */
+/**
+ * The minutes and the title kept for one book on one day. A day's record has held the minutes alone since before the
+ * title was written down, so both shapes are read here: a number is minutes with no name remembered, an object is the
+ * minutes and the name the book had when it was read.
+ */
+const spentOn = (v) => (typeof v === 'number' ? v : (v && v.ms) || 0);
+const nameOn = (v) => (v && typeof v === 'object' && v.title) || '';
+
+/** Every book the device still knows by name, the ones put aside included: a book taken off the shelf keeps its title
+ *  in the reading log, because the log records what she read and not what is on the shelf today. */
+async function namesById(app) {
+  const by = new Map(app.metas.map((m) => [m.id, m]));
+  for (const m of await store.goneBooks().catch(() => [])) if (!by.has(m.id)) by.set(m.id, m);
+  return by;
+}
+
 async function monthView(app, y, m) {
   const first = new Date(y, m, 1);
   const last = new Date(y, m + 1, 0);
@@ -661,6 +677,7 @@ async function monthView(app, y, m) {
     rows = [];
   }
   const byDate = new Map(rows.filter((r) => r.date && r.date.startsWith(prefix)).map((r) => [r.date, r]));
+  const known = await namesById(app);
   const name = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const letters = Array.from({ length: 7 }, (_, i) =>
     new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: 'narrow' }),
@@ -677,8 +694,8 @@ async function monthView(app, y, m) {
     const mins = Math.round(ms / 60000);
     const read = ms >= 60000; // a day counts as read after a minute of it, as the run counts it
     const books = Object.entries((rec && rec.books) || {})
-      .sort((a, b) => b[1] - a[1])
-      .map(([id, spent]) => ({ meta: app.metas.find((x) => x.id === id), ms: spent }));
+      .sort((a, b) => spentOn(b[1]) - spentOn(a[1]))
+      .map(([id, v]) => ({ id, meta: known.get(id) || null, ms: spentOn(v), title: nameOn(v) }));
     if (read) {
       readDays++;
       totalMs += ms;
@@ -700,7 +717,9 @@ async function monthView(app, y, m) {
             ? w.books
                 .map(
                   (b) =>
-                    `<b dir="auto">${esc(b.meta ? b.meta.title : 'A book no longer here')}</b><i class="rd-min">${spoken(b.ms)}</i>`,
+                    // (a book that has left the library keeps the name it had; the note that it is gone belongs in the
+                    //  small line, never in place of the title)
+                    `<b dir="auto"${b.meta || b.title ? '' : ' class="rd-gone"'}>${esc(b.meta ? b.meta.title : b.title || 'a book since removed')}</b><i class="rd-min">${spoken(b.ms)}</i>`,
                 )
                 .join('<span class="rd-dot">·</span>')
             : '<i>read, no book named</i>';
@@ -729,16 +748,19 @@ async function monthView(app, y, m) {
 async function dayView(app, date) {
   const rec = await store.getDay(date).catch(() => null);
   const ms = (rec && rec.ms) || 0;
+  const known = await namesById(app);
   const ids = Object.entries((rec && rec.books) || {})
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, spent]) => ({ meta: app.metas.find((m) => m.id === id), ms: spent }));
+    .sort((a, b) => spentOn(b[1]) - spentOn(a[1]))
+    .map(([id, v]) => ({ id, meta: known.get(id) || null, ms: spentOn(v), title: nameOn(v) }));
   const when = new Date(`${date}T12:00:00`);
   const long = when.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const books = ids.length
     ? ids
         .map((b) => {
-          const when = b.meta ? dateLine(b.meta) : '';
-          return `<div class="rd-day-one"><p class="rd-day-book"><span class="rd-t" dir="auto">${esc(b.meta ? b.meta.title : 'A book no longer here')}</span><span class="rd-min">${spoken(b.ms)}</span></p>${when ? `<p class="rd-day-dates">${esc(when)}</p>` : ''}</div>`;
+          const gone = !b.meta || !!b.meta.gone;
+          const title = (b.meta && b.meta.title) || b.title;
+          const when = b.meta && !b.meta.gone ? dateLine(b.meta) : 'no longer on the shelf';
+          return `<div class="rd-day-one"><p class="rd-day-book"><span class="rd-t${title ? '' : ' rd-gone'}" dir="auto">${esc(title || 'a book since removed')}</span><span class="rd-min">${spoken(b.ms)}</span></p>${when ? `<p class="rd-day-dates${gone ? ' rd-gone-line' : ''}">${esc(when)}</p>` : ''}</div>`;
         })
         .join('')
     : `<p class="rd-quiet">Nothing recorded in a book that day.</p>`;

@@ -180,6 +180,21 @@ export class UI {
     el.style.setProperty('--from', top ? '-8px' : '8px');
   }
 
+  /** A ring at a spot on a page, for a moment: where a note she tapped in the list is written. */
+  flashSpot(page, u, v) {
+    const r = this.app && this.app.reader;
+    if (!r || !r.isOpen || !r.pagePx) return;
+    const at = r.pagePx(page, u, v);
+    if (!at) return;
+    const el = document.createElement('div');
+    el.className = 'spot-ring';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.left = `${Math.round(at[0])}px`;
+    el.style.top = `${Math.round(at[1])}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1700);
+  }
+
   /** Close whatever popover is open. True if one was. */
   closePopovers() {
     const was = !!this.popped;
